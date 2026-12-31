@@ -7,10 +7,13 @@ import {
   ChevronRight,
   ExternalLink,
   Link2,
+  RotateCcw,
   Trash2,
+  Unlink,
   X,
 } from 'lucide-react';
 import { computeHabitStats, formatDurationMinutes } from '../domain/habitStats';
+import { EmojiPickerButton, HabitIcon } from './EmojiPickerButton';
 import type {
   HabitCheckin,
   HabitFrequencyType,
@@ -25,6 +28,7 @@ export interface HabitDetailModalProps {
   weekStartDay: WeekStartDay;
   isFirst: boolean;
   isLast: boolean;
+  disableEscape?: boolean;
   onClose: () => void;
   onSetDateCheckin: (
     habitId: string,
@@ -39,6 +43,8 @@ export interface HabitDetailModalProps {
   onOpenDoc: (docId: string) => void;
 }
 
+const PRESET_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#d97706', '#e11d48', '#0891b2'];
+
 export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   habit,
   checkins,
@@ -46,6 +52,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   weekStartDay,
   isFirst,
   isLast,
+  disableEscape = false,
   onClose,
   onSetDateCheckin,
   onUpdateHabit,
@@ -59,9 +66,11 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   const [viewMonth, setViewMonth] = useState(Number(todayStr.slice(5, 7)));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const [name, setName] = useState(habit.name);
   const [icon, setIcon] = useState(habit.icon);
+  const [color, setColor] = useState(habit.color);
   const [frequencyType, setFrequencyType] = useState<HabitFrequencyType>(habit.frequencyType);
   const [weeklyTarget, setWeeklyTarget] = useState(habit.weeklyTarget);
   const [trackDuration, setTrackDuration] = useState(habit.trackDuration);
@@ -70,9 +79,14 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   );
 
   useEffect(() => {
+    setConfirmingDelete(false);
+  }, [habit.id]);
+
+  useEffect(() => {
     if (editing) return;
     setName(habit.name);
     setIcon(habit.icon);
+    setColor(habit.color);
     setFrequencyType(habit.frequencyType);
     setWeeklyTarget(habit.weeklyTarget);
     setTrackDuration(habit.trackDuration);
@@ -80,12 +94,13 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   }, [habit, editing]);
 
   useEffect(() => {
+    if (disableEscape) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [disableEscape, onClose]);
 
   const stats = useMemo(
     () => computeHabitStats(habit, checkins, todayStr, weekStartDay),
@@ -143,6 +158,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
     onUpdateHabit(habit.id, {
       name: trimmed,
       icon: icon.trim() || '✨',
+      color,
       frequencyType,
       weeklyTarget: frequencyType === 'daily' ? 7 : Math.max(1, Math.min(6, weeklyTarget)),
       trackDuration,
@@ -162,12 +178,16 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="sph-modal w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-5"
+        className="sph-modal w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-lg">{habit.icon}</span>
+            <HabitIcon
+              icon={habit.icon}
+              className="text-lg leading-none"
+              imgClassName="w-5 h-5 object-contain shrink-0"
+            />
             <h3 className="text-base font-semibold m-0 truncate">{habit.name}</h3>
           </div>
           <div className="flex items-center gap-1">
@@ -175,7 +195,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               type="button"
               className="sph-btn !p-1.5"
               aria-label="上移习惯"
-              disabled={isFirst}
+              disabled={habit.archived || isFirst}
               onClick={() => onMoveOrder(habit.id, 'up')}
             >
               <ArrowUp size={13} />
@@ -184,7 +204,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               type="button"
               className="sph-btn !p-1.5"
               aria-label="下移习惯"
-              disabled={isLast}
+              disabled={habit.archived || isLast}
               onClick={() => onMoveOrder(habit.id, 'down')}
             >
               <ArrowDown size={13} />
@@ -203,35 +223,35 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="rounded-xl p-2.5" style={{ backgroundColor: 'var(--sph-surface)' }}>
-            <div className="text-[11px]" style={{ color: 'var(--sph-muted)' }}>
+          <div className="sph-well px-3 py-2.5 rounded-[14px] flex flex-col gap-1 min-w-0">
+            <div className="text-[11px] whitespace-nowrap" style={{ color: 'var(--sph-muted)' }}>
               当前 / 最长连击
             </div>
-            <div className="text-sm font-semibold mt-0.5">
+            <div className="text-[13.5px] font-semibold sph-num-font whitespace-nowrap">
               {stats.currentStreak} / {stats.bestStreak} {stats.streakUnit === 'day' ? '天' : '周'}
             </div>
           </div>
-          <div className="rounded-xl p-2.5" style={{ backgroundColor: 'var(--sph-surface)' }}>
-            <div className="text-[11px]" style={{ color: 'var(--sph-muted)' }}>
-              累计 / 已坚持
+          <div className="sph-well px-3 py-2.5 rounded-[14px] flex flex-col gap-1 min-w-0">
+            <div className="text-[11px] whitespace-nowrap" style={{ color: 'var(--sph-muted)' }}>
+              已坚持天数
             </div>
-            <div className="text-sm font-semibold mt-0.5">
-              {stats.totalDays} 天 / {stats.spanDays} 天
+            <div className="text-[13.5px] font-semibold sph-num-font whitespace-nowrap">
+              {stats.totalDays} 天
             </div>
           </div>
-          <div className="rounded-xl p-2.5" style={{ backgroundColor: 'var(--sph-surface)' }}>
-            <div className="text-[11px]" style={{ color: 'var(--sph-muted)' }}>
+          <div className="sph-well px-3 py-2.5 rounded-[14px] flex flex-col gap-1 min-w-0">
+            <div className="text-[11px] whitespace-nowrap" style={{ color: 'var(--sph-muted)' }}>
               本周完成
             </div>
-            <div className="text-sm font-semibold mt-0.5">
+            <div className="text-[13.5px] font-semibold sph-num-font whitespace-nowrap">
               {stats.thisWeekCount} / {stats.weeklyTarget} 次
             </div>
           </div>
-          <div className="rounded-xl p-2.5" style={{ backgroundColor: 'var(--sph-surface)' }}>
-            <div className="text-[11px]" style={{ color: 'var(--sph-muted)' }}>
+          <div className="sph-well px-3 py-2.5 rounded-[14px] flex flex-col gap-1 min-w-0">
+            <div className="text-[11px] whitespace-nowrap" style={{ color: 'var(--sph-muted)' }}>
               {habit.trackDuration ? '本周 / 累计耗时' : '创建日期'}
             </div>
-            <div className="text-sm font-semibold mt-0.5">
+            <div className="text-[13.5px] font-semibold sph-num-font whitespace-nowrap">
               {habit.trackDuration
                 ? `${formatDurationMinutes(stats.thisWeekDurationMinutes)} / ${formatDurationMinutes(stats.totalDurationMinutes)}`
                 : habit.createdAt}
@@ -240,19 +260,9 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         </div>
 
         {editing && (
-          <form
-            onSubmit={saveEdit}
-            className="rounded-xl p-3 flex flex-col gap-2.5"
-            style={{ backgroundColor: 'var(--sph-surface)', border: '1px solid var(--sph-border)' }}
-          >
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={icon}
-                onChange={(e) => setIcon(e.target.value)}
-                className="sph-input w-12 text-center"
-                maxLength={4}
-              />
+          <form onSubmit={saveEdit} className="sph-well p-3.5 flex flex-col gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <EmojiPickerButton value={icon} onChange={setIcon} ariaLabel="习惯图标" />
               <input
                 type="text"
                 value={name}
@@ -306,7 +316,23 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                 </label>
               )}
             </div>
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-2">
+                {PRESET_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`选择颜色 ${c}`}
+                    onClick={() => setColor(c)}
+                    className="w-5 h-5 rounded-full transition-transform hover:scale-110"
+                    style={{
+                      backgroundColor: c,
+                      outline: color === c ? '2px solid var(--sph-text)' : 'none',
+                      outlineOffset: '2px',
+                    }}
+                  />
+                ))}
+              </div>
               <button type="submit" className="sph-btn sph-btn-primary">
                 保存修改
               </button>
@@ -330,7 +356,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center">
+          <div className="sph-well p-2.5 grid grid-cols-7 gap-1.5 text-center">
             {weekHeaders.map((w) => (
               <div key={w} className="text-[11px] py-1" style={{ color: 'var(--sph-muted)' }}>
                 {w}
@@ -348,11 +374,20 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                   disabled={isFuture}
                   aria-label={`补卡 ${cell.date}`}
                   onClick={() => handleSelectDate(cell.date)}
-                  className="h-8 rounded-lg border-0 text-xs cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                  style={{
-                    backgroundColor: isDone ? habit.color : 'var(--sph-surface)',
-                    color: isDone ? '#ffffff' : 'var(--sph-text)',
-                  }}
+                  className="sph-num-font h-8 rounded-[10px] border-0 text-xs cursor-pointer transition-all disabled:opacity-35 disabled:cursor-not-allowed"
+                  style={
+                    isDone
+                      ? {
+                          background: `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, ${habit.color}) 0%, ${habit.color} 100%)`,
+                          color: '#ffffff',
+                          boxShadow: `0 4px 10px -3px color-mix(in oklab, ${habit.color} 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.24)`,
+                        }
+                      : {
+                          backgroundColor: 'var(--sph-card)',
+                          color: 'var(--sph-text)',
+                          boxShadow: 'var(--sph-shadow-btn)',
+                        }
+                  }
                 >
                   {cell.day}
                 </button>
@@ -361,10 +396,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           </div>
 
           {selectedDate && selectedEntry?.done && (
-            <div
-              className="rounded-xl p-2.5 flex flex-wrap items-center gap-2 text-xs"
-              style={{ backgroundColor: 'var(--sph-surface)' }}
-            >
+            <div className="sph-well p-3.5 flex flex-wrap items-center gap-2 text-xs">
               <span className="font-medium">{selectedDate}</span>
               {habit.trackDuration && (
                 <label className="inline-flex items-center gap-1">
@@ -420,19 +452,35 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         </div>
 
         <div
-          className="flex items-center justify-between gap-2 pt-3"
+          className="flex flex-wrap items-center justify-between gap-2 pt-3"
           style={{ borderTop: '1px solid var(--sph-border)' }}
         >
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {habit.linkedDocId ? (
-              <button
-                type="button"
-                className="sph-btn"
-                onClick={() => onOpenDoc(habit.linkedDocId!)}
-              >
-                <ExternalLink size={12} />
-                <span>{habit.linkedDocTitle || '打开关联笔记'}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="sph-btn"
+                  onClick={() => onOpenDoc(habit.linkedDocId!)}
+                >
+                  <ExternalLink size={12} />
+                  <span>{habit.linkedDocTitle || '打开关联笔记'}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="取消关联笔记"
+                  title="取消关联笔记"
+                  className="sph-btn !p-1.5"
+                  onClick={() =>
+                    onUpdateHabit(habit.id, {
+                      linkedDocId: undefined,
+                      linkedDocTitle: undefined,
+                    })
+                  }
+                >
+                  <Unlink size={12} />
+                </button>
+              </>
             ) : null}
             <button type="button" className="sph-btn" onClick={() => onPickDoc(habit.id)}>
               <Link2 size={12} />
@@ -441,19 +489,52 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button type="button" className="sph-btn" onClick={() => onArchive(habit.id)}>
-              <Archive size={12} />
-              <span>归档</span>
-            </button>
-            <button
-              type="button"
-              className="sph-btn"
-              style={{ color: '#ef4444' }}
-              onClick={() => onDelete(habit.id)}
-            >
-              <Trash2 size={12} />
-              <span>删除</span>
-            </button>
+            {habit.archived ? (
+              <button
+                type="button"
+                className="sph-btn"
+                onClick={() => onUpdateHabit(habit.id, { archived: false })}
+              >
+                <RotateCcw size={12} />
+                <span>恢复</span>
+              </button>
+            ) : (
+              <button type="button" className="sph-btn" onClick={() => onArchive(habit.id)}>
+                <Archive size={12} />
+                <span>归档</span>
+              </button>
+            )}
+
+            {confirmingDelete ? (
+              <>
+                <button
+                  type="button"
+                  className="sph-btn"
+                  style={{ color: '#e11d48', borderColor: 'rgba(225, 29, 72, 0.35)' }}
+                  onClick={() => onDelete(habit.id)}
+                >
+                  <Trash2 size={12} />
+                  <span>确认删除</span>
+                </button>
+                <button
+                  type="button"
+                  className="sph-btn-ghost text-xs"
+                  onClick={() => setConfirmingDelete(false)}
+                >
+                  取消
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="sph-btn"
+                style={{ color: '#ef4444' }}
+                onClick={() => setConfirmingDelete(true)}
+              >
+                <Trash2 size={12} />
+                <span>删除</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

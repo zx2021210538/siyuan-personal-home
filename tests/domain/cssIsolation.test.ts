@@ -74,4 +74,25 @@ describe('CSS isolation (no global Tailwind Preflight leak & unlayered SiYuan ho
     const transformed = transformSphCss(content);
     expect(transformed).toContain(':where(button):where(:not(.sph-protyle-host *))');
   });
+
+  it('scopes rules inside @container queries and ships fluid .sph-shell container layout', () => {
+    const cssPath = path.resolve(__dirname, '../../src/styles/index.css');
+    const content = fs.readFileSync(cssPath, 'utf8');
+    expect(content).toContain('.sph-shell');
+    expect(content).toContain('container-type: inline-size');
+    expect(content).toContain('@container sph-main');
+
+    const sample = `
+      @layer components {
+        .sph-bento-grid { display: grid; }
+        @container sph-main (max-width: 900px) {
+          .sph-bento-grid { grid-template-columns: minmax(0, 1fr); }
+        }
+      }
+    `;
+    const out = transformSphCss(sample);
+    expect(out).not.toContain('@layer');
+    expect(out).toContain('@container sph-main (max-width: 900px)');
+    expect(out).toContain('.sph-root .sph-bento-grid');
+  });
 });

@@ -18,6 +18,8 @@ const SAMPLE_HEATMAP: HeatmapDay[] = [
   { date: '2026-01-02', count: 0, level: 0, hasDiary: false },
 ];
 
+const _now = new Date();
+const _startOfToday = new Date(_now.getFullYear(), _now.getMonth(), _now.getDate()).getTime();
 const SAMPLE_DOC: DocPreviewItem = {
   id: 'doc-1',
   box: 'nb-1',
@@ -28,7 +30,7 @@ const SAMPLE_DOC: DocPreviewItem = {
   snippet: '这是一段清洗后的笔记正文摘要预览。',
   thumbnailUrl: 'assets/cover.png',
   tags: ['前端', 'React'],
-  updatedAtMs: Date.now() - 10 * 60_000,
+  updatedAtMs: Math.max(_startOfToday + 1000, _now.getTime() - 10 * 60_000),
   wordCount: 420,
 };
 

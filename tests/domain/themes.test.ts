@@ -53,4 +53,24 @@ describe('Independent Home Theme System', () => {
     const fallback = resolveActiveTheme('non-existent-id', []);
     expect(fallback.id).toBe('light-parchment');
   });
+
+  it('emits soft neumorphic elevation and inset shadow tokens for both light and dark themes', () => {
+    const lightVars = buildThemeCssVars(BUILTIN_LIGHT_THEMES[0]);
+    const darkVars = buildThemeCssVars(BUILTIN_DARK_THEMES[0]);
+    const requiredTokens = [
+      '--sph-surface-raised',
+      '--sph-surface-well',
+      '--sph-shadow-panel',
+      '--sph-shadow-card',
+      '--sph-shadow-inset',
+      '--sph-shadow-accent',
+      '--sph-ambient-glow',
+    ];
+    for (const token of requiredTokens) {
+      expect(lightVars[token]).toBeTruthy();
+      expect(darkVars[token]).toBeTruthy();
+    }
+    expect(Object.values(lightVars).join(' ')).not.toContain('--b3-theme-');
+    expect(Object.values(darkVars).join(' ')).not.toContain('--b3-theme-');
+  });
 });

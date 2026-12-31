@@ -111,6 +111,7 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
 
     // Switch to "计划与习惯" tab and create task
     fireEvent.click(screen.getByRole('tab', { name: '计划与习惯' }));
+    fireEvent.click(screen.getByRole('button', { name: '新建任务' }));
     const taskInput = screen.getByPlaceholderText(/输入新任务回车添加/);
     fireEvent.change(taskInput, { target: { value: '集成测试任务' } });
     fireEvent.keyDown(taskInput, { key: 'Enter' });

@@ -104,8 +104,8 @@ export const DocPickerModal: React.FC<DocPickerModalProps> = ({
                   onSelect({ id: doc.id, title: doc.content || doc.hpath });
                   onClose();
                 }}
-                className="w-full text-left px-3 py-2 rounded-lg border-0 bg-transparent cursor-pointer flex items-start gap-2 hover:opacity-80"
-                style={{ backgroundColor: 'var(--sph-surface)', color: 'var(--sph-text)' }}
+                className="sph-doc-row w-full text-left px-3 py-2.5 flex items-start gap-2.5 cursor-pointer"
+                style={{ color: 'var(--sph-text)' }}
               >
                 <FileText size={14} className="shrink-0 mt-0.5" style={{ color: 'var(--sph-muted)' }} />
                 <div className="min-w-0 flex-1">

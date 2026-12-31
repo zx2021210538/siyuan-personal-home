@@ -1,0 +1,523 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Check, ChevronLeft, ChevronRight, PenLine, X } from 'lucide-react';
+import { getActiveTasks } from '../domain/taskLogic';
+import type {
+  HabitCheckin,
+  HabitItem,
+  MonthCalendarDay,
+  TaskItem,
+  WeekStartDay,
+} from '../domain/types';
+import type { SiYuanNotebook } from '../services/siyuanApi';
+import { DayActivityCard, formatLocalDateFromMs } from './DayActivityCard';
+import { HabitIcon } from './EmojiPickerButton';
+
+export interface FullCalendarBoardProps {
+  year: number;
+  month: number; // 1..12
+  todayStr: string;
+  weekStartDay: WeekStartDay;
+  showTodoBadge: boolean;
+  daysMap: Record<string, MonthCalendarDay>;
+  notebooks: SiYuanNotebook[];
+  activeNotebookId: string;
+  habits: HabitItem[];
+  checkins: Record<string, Record<string, HabitCheckin>>;
+  tasks: TaskItem[];
+  onChangeMonth: (year: number, month: number) => void;
+  onSelectNotebook: (notebookId: string) => void;
+  onOpenOrCreateDiary: (dateStr: string) => void;
+  onJumpToday: () => void;
+  onToggleHabitDate: (habitId: string, dateStr: string) => void;
+  onToggleTaskComplete: (taskId: string) => void;
+  onOpenHabitDetail: (habitId: string) => void;
+  onOpenDoc: (docId: string) => void;
+  onManagePlan: () => void;
+  disableEscape?: boolean;
+}
+
+const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+function formatFullDateLabel(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  return `${y} 年 ${m} 月 ${d} 日 · ${WEEKDAYS[dt.getDay()] ?? ''}`;
+}
+
+export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
+  year,
+  month,
+  todayStr,
+  weekStartDay,
+  showTodoBadge,
+  daysMap,
+  notebooks,
+  activeNotebookId,
+  habits,
+  checkins,
+  tasks,
+  onChangeMonth,
+  onSelectNotebook,
+  onOpenOrCreateDiary,
+  onJumpToday,
+  onToggleHabitDate,
+  onToggleTaskComplete,
+  onOpenHabitDetail,
+  onOpenDoc,
+  onManagePlan,
+  disableEscape = false,
+}) => {
+  const [detailDate, setDetailDate] = useState<string | null>(null);
+  const openNotebooks = notebooks.filter((nb) => !nb.closed);
+  const weekHeaders =
+    weekStartDay === 1
+      ? ['一', '二', '三', '四', '五', '六', '日']
+      : ['日', '一', '二', '三', '四', '五', '六'];
+
+  useEffect(() => {
+    if (!detailDate || disableEscape) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDetailDate(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [detailDate, disableEscape]);
+
+  const cells = useMemo(() => {
+    const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+    const leading = (firstDow - weekStartDay + 7) % 7;
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const list: Array<{ date: string; day: number } | null> = [];
+    for (let i = 0; i < leading; i++) list.push(null);
+    for (let d = 1; d <= daysInMonth; d++) {
+      const date = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      list.push({ date, day: d });
+    }
+    return list;
+  }, [year, month, weekStartDay]);
+
+  const completedTasksByDate = useMemo(() => {
+    const map = new Map<string, TaskItem[]>();
+    for (const t of tasks) {
+      if (t.deleted || !t.completed || typeof t.completedAt !== 'number') continue;
+      const d = formatLocalDateFromMs(t.completedAt);
+      const list = map.get(d) ?? [];
+      list.push(t);
+      map.set(d, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
+    }
+    return map;
+  }, [tasks]);
+
+  const activeTaskCount = useMemo(() => getActiveTasks(tasks).length, [tasks]);
+
+  const monthPrefix = `${year}-${String(month).padStart(2, '0')}-`;
+
+  const monthlyStats = useMemo(() => {
+    let diaryCount = 0;
+    for (const [d, info] of Object.entries(daysMap)) {
+      if (d.startsWith(monthPrefix) && info?.hasDiary) diaryCount += 1;
+    }
+    let checkinCount = 0;
+    for (const h of habits) {
+      const map = checkins[h.id];
+      if (!map) continue;
+      for (const [d, entry] of Object.entries(map)) {
+        if (d.startsWith(monthPrefix) && entry?.done) checkinCount += 1;
+      }
+    }
+    let taskDoneCount = 0;
+    for (const [d, list] of completedTasksByDate.entries()) {
+      if (d.startsWith(monthPrefix)) taskDoneCount += list.length;
+    }
+    return { diaryCount, checkinCount, taskDoneCount };
+  }, [daysMap, habits, checkins, completedTasksByDate, monthPrefix]);
+
+  const shiftMonth = (delta: number) => {
+    const dt = new Date(Date.UTC(year, month - 1 + delta, 1));
+    onChangeMonth(dt.getUTCFullYear(), dt.getUTCMonth() + 1);
+  };
+
+  const detailInfo = detailDate ? daysMap[detailDate] : undefined;
+  const detailHasDiary = Boolean(detailInfo?.hasDiary);
+  const detailHasTodo = showTodoBadge && Boolean(detailInfo?.hasUnfinishedTodo);
+
+  const rowCount = Math.max(4, Math.ceil(cells.length / 7));
+
+  return (
+    <section className="sph-panel px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col gap-3">
+      {/* Top Calendar Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h2 className="text-[19px] font-semibold tracking-wide sph-num-font">
+            {year} 年 {month} 月
+          </h2>
+          <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
+            日记 {monthlyStats.diaryCount} 篇 · 打卡 {monthlyStats.checkinCount} 次 · 完成任务 {monthlyStats.taskDoneCount} 项
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label="切换日记本"
+            className="sph-select max-w-[180px]"
+            value={activeNotebookId}
+            onChange={(e) => onSelectNotebook(e.target.value)}
+            disabled={openNotebooks.length === 0}
+          >
+            {openNotebooks.length === 0 ? (
+              <option value="">暂无已打开笔记本</option>
+            ) : (
+              openNotebooks.map((nb) => (
+                <option key={nb.id} value={nb.id}>
+                  {nb.name}
+                </option>
+              ))
+            )}
+          </select>
+
+          <div className="sph-segmented">
+            <button
+              type="button"
+              className="sph-btn-ghost !p-1.5 !rounded-[8px]"
+              aria-label="上个月"
+              onClick={() => shiftMonth(-1)}
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <button
+              type="button"
+              className="sph-btn-ghost px-2.5 py-1 text-xs !rounded-[8px]"
+              onClick={onJumpToday}
+            >
+              今天
+            </button>
+            <button
+              type="button"
+              className="sph-btn-ghost !p-1.5 !rounded-[8px]"
+              aria-label="下个月"
+              onClick={() => shiftMonth(1)}
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 7-Column Full-Width Desktop Calendar Tray */}
+      <div className="sph-well p-2 sm:p-2.5 flex flex-col gap-1.5">
+        <div className="grid grid-cols-7 gap-2 text-center">
+          {weekHeaders.map((w) => (
+            <div
+              key={w}
+              className="text-[11.5px] font-medium py-0.5 select-none"
+              style={{ color: 'var(--sph-subtle)' }}
+            >
+              {w}
+            </div>
+          ))}
+        </div>
+
+        <div
+          className="sph-full-cal-grid"
+          style={{ '--sph-cal-rows': String(rowCount) } as React.CSSProperties}
+        >
+          {cells.map((cell, idx) => {
+            if (!cell) {
+              return <div key={`empty-${idx}`} className="min-h-0" />;
+            }
+            const info = daysMap[cell.date];
+            const isToday = cell.date === todayStr;
+            const hasDiary = Boolean(info?.hasDiary);
+            const hasTodo = showTodoBadge && Boolean(info?.hasUnfinishedTodo);
+            const checkedHabits = habits.filter((h) => Boolean(checkins[h.id]?.[cell.date]?.done));
+            const dayTasks = completedTasksByDate.get(cell.date) ?? [];
+            const maxVisibleTasks =
+              rowCount >= 6
+                ? 1
+                : checkedHabits.length > 0 && isToday && activeTaskCount > 0
+                  ? 1
+                  : 2;
+            const extraTasks = Math.max(0, dayTasks.length - maxVisibleTasks);
+
+            return (
+              <div
+                key={cell.date}
+                role="button"
+                tabIndex={0}
+                aria-label={`${cell.date}${hasDiary ? ' 已有日记' : ''}`}
+                onClick={() => setDetailDate(cell.date)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setDetailDate(cell.date);
+                  }
+                }}
+                className={`sph-full-cal-cell ${isToday ? 'sph-full-cal-cell-today' : ''}`}
+              >
+                {/* Top Row: Day number badge + Direct Diary Chip */}
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`sph-num-font text-[13px] leading-none ${
+                      isToday ? 'sph-full-cal-day-badge-today' : 'font-medium pl-0.5'
+                    }`}
+                    style={!isToday ? { color: 'var(--sph-text)' } : undefined}
+                  >
+                    {cell.day}
+                  </span>
+
+                  {hasDiary ? (
+                    <button
+                      type="button"
+                      aria-label={`打开 ${cell.date} 日记`}
+                      title={hasTodo ? '打开当日日记（含未完成待办）' : '打开当日日记'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenOrCreateDiary(cell.date);
+                      }}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10.5px] font-medium shrink-0 transition-opacity hover:opacity-80"
+                      style={{
+                        backgroundColor: 'var(--sph-accent-soft)',
+                        color: 'var(--sph-accent)',
+                      }}
+                    >
+                      <BookOpen size={10} />
+                      <span className="hidden sm:inline">日记</span>
+                      {hasTodo && (
+                        <span
+                          data-testid={`cal-todo-badge-${cell.date}`}
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ backgroundColor: '#d97706' }}
+                        />
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`写 ${cell.date} 日记`}
+                      title="按模板创建当日日记"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenOrCreateDiary(cell.date);
+                      }}
+                      className="sph-cal-write-btn inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10.5px] shrink-0"
+                      style={{
+                        backgroundColor: 'var(--sph-hover)',
+                        color: 'var(--sph-muted)',
+                      }}
+                    >
+                      <PenLine size={10} />
+                      <span className="hidden md:inline">写日记</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Tier 2: Single-line Habits Row (Icons / Pill + Overflow Badge) */}
+                {checkedHabits.length > 0 &&
+                  (checkedHabits.length === 1 ? (
+                    <div
+                      title={`${checkedHabits[0].name} · 已打卡`}
+                      className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] leading-tight min-w-0 shrink-0"
+                      style={{
+                        backgroundColor: `color-mix(in oklab, ${checkedHabits[0].color} 13%, transparent)`,
+                        color: 'var(--sph-text)',
+                      }}
+                    >
+                      <HabitIcon
+                        icon={checkedHabits[0].icon}
+                        imgClassName="w-3 h-3 object-contain shrink-0"
+                        className="text-[11px] leading-none shrink-0"
+                      />
+                      <span className="truncate">{checkedHabits[0].name}</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1 overflow-hidden shrink-0">
+                      {checkedHabits.slice(0, 4).map((h) => (
+                        <span
+                          key={h.id}
+                          title={`${h.name} · 已打卡`}
+                          className="w-5 h-5 rounded-md inline-flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: `color-mix(in oklab, ${h.color} 15%, transparent)`,
+                          }}
+                        >
+                          <HabitIcon
+                            icon={h.icon}
+                            imgClassName="w-3 h-3 object-contain shrink-0"
+                            className="text-[11.5px] leading-none"
+                          />
+                        </span>
+                      ))}
+                      {checkedHabits.length > 4 && (
+                        <span
+                          title="点击查看全部已打卡习惯"
+                          className="px-1 py-0.5 rounded text-[9.5px] sph-num-font font-medium shrink-0"
+                          style={{
+                            backgroundColor: 'var(--sph-surface-well)',
+                            color: 'var(--sph-muted)',
+                          }}
+                        >
+                          +{checkedHabits.length - 4}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+
+                {/* Tier 3: Compact Completed Task Strips + Overflow Badge */}
+                {(dayTasks.length > 0 || (isToday && activeTaskCount > 0)) && (
+                  <div className="flex flex-col gap-1 mt-auto min-w-0 overflow-hidden">
+                    {dayTasks.slice(0, maxVisibleTasks).map((t) => (
+                      <div
+                        key={t.id}
+                        title={`已完成：${t.title}`}
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] leading-tight min-w-0"
+                        style={{
+                          backgroundColor: 'var(--sph-surface-well)',
+                          color: 'var(--sph-muted)',
+                        }}
+                      >
+                        <Check size={9} strokeWidth={2.5} className="shrink-0" style={{ color: 'var(--sph-accent)' }} />
+                        <span className="truncate">{t.title}</span>
+                      </div>
+                    ))}
+                    {(extraTasks > 0 || (isToday && activeTaskCount > 0)) && (
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {isToday && activeTaskCount > 0 && (
+                          <span
+                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] leading-none sph-num-font"
+                            style={{
+                              backgroundColor: 'var(--sph-accent-soft)',
+                              color: 'var(--sph-accent)',
+                            }}
+                          >
+                            待办 {activeTaskCount} 项
+                          </span>
+                        )}
+                        {extraTasks > 0 && (
+                          <span
+                            title="点击查看全部当日详情"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] leading-none sph-num-font font-medium"
+                            style={{
+                              backgroundColor: 'var(--sph-surface-well)',
+                              color: 'var(--sph-muted)',
+                            }}
+                          >
+                            +{extraTasks}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Lightweight Footer Hint */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-0.5"
+        style={{ color: 'var(--sph-subtle)' }}
+      >
+        <span>点击日期格查看当日全部打卡与任务详情 · 点击右上「日记 / 写日记」直达日记</span>
+        {showTodoBadge && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: '#d97706' }} />
+            <span>日记含未完成待办</span>
+          </span>
+        )}
+      </div>
+
+      {/* Lightweight Day Detail Modal */}
+      {detailDate && (
+        <div
+          className="sph-backdrop fixed inset-0 z-[990] flex items-center justify-center p-4"
+          onClick={() => setDetailDate(null)}
+        >
+          <div
+            role="dialog"
+            aria-label={`${detailDate} 当日详情`}
+            className="sph-modal w-full max-w-lg max-h-[86vh] overflow-y-auto p-6 flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <h3 className="text-base font-semibold sph-num-font truncate">
+                  {formatFullDateLabel(detailDate)}
+                </h3>
+                {detailDate === todayStr && (
+                  <span
+                    className="px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0"
+                    style={{
+                      backgroundColor: 'var(--sph-accent-soft)',
+                      color: 'var(--sph-accent)',
+                    }}
+                  >
+                    今天
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="sph-btn-ghost !p-1.5"
+                aria-label="关闭当日详情"
+                onClick={() => setDetailDate(null)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {/* Direct Diary Action Row */}
+            <div className="sph-well px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs min-w-0" style={{ color: 'var(--sph-muted)' }}>
+                <BookOpen size={14} style={{ color: 'var(--sph-accent)' }} className="shrink-0" />
+                <span className="truncate">
+                  {detailHasDiary
+                    ? detailHasTodo
+                      ? '这一天已有日记（含未完成待办）'
+                      : '这一天已有日记'
+                    : '这一天还没有日记'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="sph-btn sph-btn-primary px-3.5 py-1.5 text-xs shrink-0"
+                onClick={() => {
+                  onOpenOrCreateDiary(detailDate);
+                  setDetailDate(null);
+                }}
+              >
+                {detailHasDiary ? <BookOpen size={12} /> : <PenLine size={12} />}
+                <span>{detailHasDiary ? '打开当日日记' : '按模板写日记'}</span>
+              </button>
+            </div>
+
+            {/* Full Habits & Tasks Activity for Selected Date */}
+            <DayActivityCard
+              embedded
+              selectedDate={detailDate}
+              todayStr={todayStr}
+              habits={habits}
+              checkins={checkins}
+              tasks={tasks}
+              onToggleHabitDate={onToggleHabitDate}
+              onToggleTaskComplete={onToggleTaskComplete}
+              onOpenHabitDetail={onOpenHabitDetail}
+              onOpenDoc={onOpenDoc}
+              onManagePlan={() => {
+                setDetailDate(null);
+                onManagePlan();
+              }}
+            />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};

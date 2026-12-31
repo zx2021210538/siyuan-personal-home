@@ -1,6 +1,17 @@
 import React, { useState } from 'react';
-import { Check, Clock, Flame, Plus } from 'lucide-react';
+import {
+  Archive,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Flame,
+  Plus,
+  RotateCcw,
+  Settings2,
+} from 'lucide-react';
 import { computeHabitStats, formatDurationMinutes } from '../domain/habitStats';
+import { EmojiPickerButton, HabitIcon } from './EmojiPickerButton';
 import type {
   HabitCheckin,
   HabitFrequencyType,
@@ -27,6 +38,7 @@ export interface HabitCardProps {
   onUpdateTodayDuration: (habitId: string, minutes: number) => void;
   onOpenDetail: (habitId: string) => void;
   onCreateHabit: (draft: CreateHabitDraft) => void;
+  onRestoreHabit?: (habitId: string) => void;
 }
 
 const PRESET_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#d97706', '#e11d48', '#0891b2'];
@@ -40,8 +52,10 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   onUpdateTodayDuration,
   onOpenDetail,
   onCreateHabit,
+  onRestoreHabit,
 }) => {
   const [creating, setCreating] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('✨');
   const [color, setColor] = useState(PRESET_COLORS[0]);
@@ -55,6 +69,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
   const visibleHabits = habits
     .filter((h) => !h.deleted && !h.archived)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const archivedHabits = habits
+    .filter((h) => !h.deleted && h.archived)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
   const doneTodayCount = visibleHabits.filter((h) =>
@@ -104,7 +121,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 min-h-[34px]">
         <div className="flex items-baseline gap-2.5">
           <h2 className="text-[17px] font-semibold tracking-wide">习惯打卡</h2>
           <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
@@ -123,31 +140,31 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       </div>
 
       {visibleHabits.length > 0 && (
-        <div
-          className="h-1 w-full rounded-full overflow-hidden"
-          style={{ backgroundColor: 'var(--sph-wash)' }}
-        >
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${progressPct}%`,
-              backgroundColor: 'var(--sph-accent)',
-            }}
-          />
+        <div className="min-h-[28px] flex items-center gap-3">
+          <div className="sph-well h-2 flex-1 rounded-full overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${progressPct}%`,
+                background:
+                  'linear-gradient(90deg, var(--sph-accent) 0%, color-mix(in oklab, #FFFFFF 16%, var(--sph-accent)) 100%)',
+                boxShadow: '0 0 10px -2px color-mix(in oklab, var(--sph-accent) 55%, transparent)',
+              }}
+            />
+          </div>
+          <span
+            className="text-[11.5px] sph-num-font shrink-0"
+            style={{ color: 'var(--sph-subtle)' }}
+          >
+            {progressPct}%
+          </span>
         </div>
       )}
 
       {creating && (
-        <form onSubmit={handleSubmitNew} className="sph-panel p-4 flex flex-col gap-3">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              aria-label="习惯图标"
-              value={icon}
-              onChange={(e) => setIcon(e.target.value)}
-              className="sph-input w-12 text-center"
-              maxLength={4}
-            />
+        <form onSubmit={handleSubmitNew} className="sph-panel p-5 flex flex-col gap-3.5">
+          <div className="flex items-center gap-2.5">
+            <EmojiPickerButton value={icon} onChange={setIcon} ariaLabel="习惯图标" />
             <input
               type="text"
               aria-label="习惯名称"
@@ -254,18 +271,28 @@ export const HabitCard: React.FC<HabitCardProps> = ({
             return (
               <div
                 key={habit.id}
-                className="sph-doc-card px-4 py-3.5 flex items-center gap-3.5"
+                className="sph-doc-card px-4.5 py-4 flex items-center gap-3.5"
               >
                 <button
                   type="button"
                   aria-label={`打卡 ${habit.name}`}
                   onClick={() => onToggleToday(habit.id)}
                   className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all"
-                  style={{
-                    backgroundColor: stats.todayDone ? habit.color : 'transparent',
-                    border: `2px solid ${stats.todayDone ? habit.color : 'var(--sph-border-strong)'}`,
-                    color: '#ffffff',
-                  }}
+                  style={
+                    stats.todayDone
+                      ? {
+                          background: `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 14%, ${habit.color}) 0%, ${habit.color} 100%)`,
+                          border: `2px solid ${habit.color}`,
+                          color: '#ffffff',
+                          boxShadow: `0 6px 14px -5px color-mix(in oklab, ${habit.color} 58%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28)`,
+                        }
+                      : {
+                          background: 'var(--sph-surface-well)',
+                          border: '2px solid var(--sph-border-strong)',
+                          boxShadow: 'var(--sph-shadow-inset)',
+                          color: '#ffffff',
+                        }
+                  }
                 >
                   {stats.todayDone && <Check size={14} strokeWidth={3} />}
                 </button>
@@ -275,10 +302,14 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenDetail(habit.id)}
+                      title="点击查看详情、补卡、编辑或删除"
                       className="text-left text-[15px] font-semibold truncate flex items-center gap-1.5 hover:opacity-75 transition-opacity"
                       style={{ color: 'var(--sph-text)' }}
                     >
-                      <span>{habit.icon}</span>
+                      <HabitIcon
+                        icon={habit.icon}
+                        imgClassName="w-[18px] h-[18px] object-contain shrink-0"
+                      />
                       <span className="truncate">{habit.name}</span>
                     </button>
 
@@ -327,7 +358,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     <span>
                       本周 {stats.thisWeekCount}/{stats.weeklyTarget} 次
                     </span>
-                    <span style={{ color: 'var(--sph-subtle)' }}>已坚持 {stats.spanDays} 天</span>
+                    <span style={{ color: 'var(--sph-subtle)' }}>已坚持 {stats.totalDays} 天</span>
                     {habit.trackDuration && stats.totalDurationMinutes > 0 && (
                       <span style={{ color: 'var(--sph-subtle)' }}>
                         累计 {formatDurationMinutes(stats.totalDurationMinutes)}
@@ -371,11 +402,78 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                           <span>今日 {formatDurationMinutes(stats.todayDurationMinutes)}</span>
                         </button>
                       ))}
+
+                    <button
+                      type="button"
+                      aria-label={`管理习惯 ${habit.name}`}
+                      title="详情、补卡、编辑或删除"
+                      onClick={() => onOpenDetail(habit.id)}
+                      className="sph-btn-ghost ml-auto !px-2 !py-0.5 text-[11.5px] shrink-0"
+                    >
+                      <Settings2 size={12} />
+                      <span>管理</span>
+                    </button>
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {archivedHabits.length > 0 && (
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className="sph-btn-ghost px-1.5 py-1 text-xs"
+          >
+            {showArchived ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            <Archive size={12} />
+            <span>已归档 ({archivedHabits.length})</span>
+          </button>
+
+          {showArchived && (
+            <div className="sph-well p-2.5 mt-2 flex flex-col gap-1.5">
+              {archivedHabits.map((habit) => {
+                const habitCheckins = checkins[habit.id] ?? {};
+                const stats = computeHabitStats(habit, habitCheckins, todayStr, weekStartDay);
+                return (
+                  <div
+                    key={habit.id}
+                    className="sph-doc-row px-3 py-2 flex items-center gap-2.5 text-xs"
+                  >
+                    <HabitIcon
+                      icon={habit.icon}
+                      imgClassName="w-4 h-4 object-contain shrink-0"
+                    />
+                    <span className="font-medium truncate flex-1 min-w-0">{habit.name}</span>
+                    <span className="sph-num-font shrink-0" style={{ color: 'var(--sph-subtle)' }}>
+                      累计 {stats.totalDays} 天
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenDetail(habit.id)}
+                      className="sph-btn-ghost !px-2 !py-0.5 text-[11.5px] shrink-0"
+                    >
+                      详情
+                    </button>
+                    {onRestoreHabit && (
+                      <button
+                        type="button"
+                        aria-label={`恢复习惯 ${habit.name}`}
+                        onClick={() => onRestoreHabit(habit.id)}
+                        className="sph-btn !px-2.5 !py-0.5 text-[11.5px] shrink-0"
+                      >
+                        <RotateCcw size={11} />
+                        <span>恢复</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </section>

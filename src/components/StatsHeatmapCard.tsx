@@ -103,27 +103,23 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
   return (
     <section className="flex flex-col gap-6">
       {!heatmapOnly && (
-        <div
-          className="grid grid-cols-2 sm:grid-cols-4 gap-6 py-4"
-          style={{
-            borderTop: '1px solid var(--sph-hairline)',
-            borderBottom: '1px solid var(--sph-hairline)',
-          }}
-        >
-          {statItems.map((item, idx) => (
-            <div
-              key={item.label}
-              className="flex flex-col gap-1"
-              style={{
-                borderLeft: idx > 0 ? '1px solid var(--sph-hairline)' : 'none',
-                paddingLeft: idx > 0 ? '20px' : '0px',
-              }}
-            >
-              <span className="text-xs tracking-wide" style={{ color: 'var(--sph-muted)' }}>
-                {item.label}
-              </span>
+        <div className="sph-stats-grid">
+          {statItems.map((item) => (
+            <div key={item.label} className="sph-stat-card flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: 'var(--sph-accent)',
+                    opacity: 0.72,
+                  }}
+                />
+                <span className="text-xs tracking-wide" style={{ color: 'var(--sph-muted)' }}>
+                  {item.label}
+                </span>
+              </div>
               <div className="flex items-baseline gap-1.5">
-                <span className="sph-num-font text-[28px] font-semibold tracking-tight leading-none">
+                <span className="sph-num-font text-[30px] font-semibold tracking-tight leading-none">
                   {item.value}
                 </span>
                 <span className="text-xs" style={{ color: 'var(--sph-subtle)' }}>
@@ -146,21 +142,21 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {showHeatmap && (
-              <div className="inline-flex items-center gap-0.5">
+              <div className="sph-segmented">
                 <button
                   type="button"
-                  className="sph-btn-ghost !p-1"
+                  className="sph-btn-ghost !p-1 !rounded-[8px]"
                   aria-label="上一年"
                   onClick={() => onChangeYear(year - 1)}
                 >
                   <ChevronLeft size={14} />
                 </button>
-                <span className="text-xs font-medium px-1.5 sph-num-font">{year}</span>
+                <span className="text-xs font-medium px-2 sph-num-font">{year}</span>
                 <button
                   type="button"
-                  className="sph-btn-ghost !p-1"
+                  className="sph-btn-ghost !p-1 !rounded-[8px]"
                   aria-label="下一年"
                   onClick={() => onChangeYear(year + 1)}
                 >
@@ -171,7 +167,7 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
             {!heatmapOnly && (
               <button
                 type="button"
-                className="sph-btn-ghost px-2 py-1 text-xs"
+                className="sph-btn-ghost px-2.5 py-1 text-xs"
                 aria-label={showHeatmap ? '折叠热力图' : '展开热力图'}
                 onClick={onToggleHeatmap}
               >
@@ -183,14 +179,14 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
         </div>
 
         {showHeatmap && weeks.length > 0 && (
-          <div className="sph-panel px-4 py-4 flex flex-col gap-2.5">
-            <div className="overflow-x-auto pb-0.5">
+          <div className="sph-panel p-5 sm:p-6 flex flex-col gap-3">
+            <div className="sph-well px-4 py-4 overflow-x-auto">
               <div className="min-w-[640px] flex flex-col gap-1.5">
                 <div
                   className="grid items-center pl-6 text-[10.5px] sph-num-font"
                   style={{
                     gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))`,
-                    gap: '3.5px',
+                    gap: '4px',
                     color: 'var(--sph-subtle)',
                   }}
                 >
@@ -207,7 +203,7 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
                 <div className="flex gap-2 items-stretch">
                   <div
                     className="w-4 shrink-0 grid grid-rows-7 text-[10px] items-center text-right select-none"
-                    style={{ gap: '3.5px', color: 'var(--sph-subtle)' }}
+                    style={{ gap: '4px', color: 'var(--sph-subtle)' }}
                   >
                     {rowLabels.map((lbl, idx) => (
                       <span key={idx} className="leading-none">
@@ -230,6 +226,7 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
                           <button
                             key={day.date}
                             type="button"
+                            data-level={day.level}
                             aria-label={label}
                             title={label}
                             onClick={() => onClickDate(day.date)}
@@ -244,14 +241,14 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--sph-subtle)' }}>
+            <div className="flex items-center justify-between text-[11px] px-0.5" style={{ color: 'var(--sph-subtle)' }}>
               <span>点击任意日期格可直达或创建当日日记</span>
               <div className="inline-flex items-center gap-1.5">
                 <span>少</span>
                 {([0, 1, 2, 3, 4] as const).map((lv) => (
                   <span
                     key={lv}
-                    className="w-2.5 h-2.5 rounded-[2.5px] inline-block"
+                    className="w-2.5 h-2.5 rounded-[3px] inline-block"
                     style={{ backgroundColor: HEAT_COLORS[lv] }}
                   />
                 ))}

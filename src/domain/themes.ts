@@ -197,26 +197,66 @@ export function buildThemeCssVars(theme: HomeThemePreset): Record<string, string
     '--sph-card': c.surface,
     '--sph-surface': c.wash,
     '--sph-wash': c.wash,
-    '--sph-wash-hover': `color-mix(in srgb, ${c.text} ${isDark ? '7.5%' : '5.2%'}, ${c.wash})`,
+    '--sph-wash-hover': `color-mix(in oklab, ${c.text} ${isDark ? '7.5%' : '5.2%'}, ${c.wash})`,
     '--sph-tile': c.wash,
-    '--sph-tile-hover': `color-mix(in srgb, ${c.text} ${isDark ? '8%' : '5.5%'}, ${c.wash})`,
+    '--sph-tile-hover': `color-mix(in oklab, ${c.text} ${isDark ? '8%' : '5.5%'}, ${c.wash})`,
     '--sph-text': c.text,
     '--sph-muted': c.muted,
-    '--sph-subtle': `color-mix(in srgb, ${c.muted} 78%, ${c.canvas})`,
-    '--sph-hairline': `color-mix(in srgb, ${c.text} ${isDark ? '11.5%' : '8.5%'}, transparent)`,
-    '--sph-border': `color-mix(in srgb, ${c.text} ${isDark ? '11.5%' : '8.5%'}, transparent)`,
-    '--sph-border-strong': `color-mix(in srgb, ${c.text} ${isDark ? '20%' : '16%'}, transparent)`,
-    '--sph-hover': `color-mix(in srgb, ${c.text} ${isDark ? '6.5%' : '4.5%'}, transparent)`,
+    '--sph-subtle': `color-mix(in oklab, ${c.muted} 78%, ${c.canvas})`,
+    '--sph-hairline': `color-mix(in oklab, ${c.text} ${isDark ? '11.5%' : '8.5%'}, transparent)`,
+    '--sph-border': `color-mix(in oklab, ${c.text} ${isDark ? '11.5%' : '8.5%'}, transparent)`,
+    '--sph-border-strong': `color-mix(in oklab, ${c.text} ${isDark ? '20%' : '16%'}, transparent)`,
+    '--sph-border-luminous': isDark
+      ? 'color-mix(in oklab, #FFFFFF 9%, transparent)'
+      : `color-mix(in oklab, ${c.text} 7.5%, transparent)`,
+    '--sph-hover': `color-mix(in oklab, ${c.text} ${isDark ? '6.5%' : '4.5%'}, transparent)`,
+    '--sph-ambient-glow': `color-mix(in oklab, ${c.accent} ${isDark ? '10%' : '5.5%'}, transparent)`,
+    '--sph-surface-raised': isDark
+      ? `linear-gradient(180deg, color-mix(in oklab, ${c.wash} 52%, ${c.surface}) 0%, ${c.surface} 100%)`
+      : `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 72%, ${c.surface}) 0%, ${c.surface} 100%)`,
+    '--sph-surface-raised-hover': isDark
+      ? `linear-gradient(180deg, color-mix(in oklab, ${c.wash} 68%, ${c.surface}) 0%, color-mix(in oklab, ${c.wash} 25%, ${c.surface}) 100%)`
+      : `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 88%, ${c.surface}) 0%, color-mix(in oklab, #FFFFFF 28%, ${c.surface}) 100%)`,
+    '--sph-surface-well': isDark
+      ? `color-mix(in oklab, #000000 24%, ${c.canvas})`
+      : `color-mix(in oklab, ${c.wash} 84%, ${c.canvas})`,
+    '--sph-shadow-panel': isDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 32px -12px rgba(0, 0, 0, 0.56), 0 2px 8px -2px rgba(0, 0, 0, 0.38)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.92), -3px -3px 10px rgba(255, 255, 255, 0.65), 0 12px 30px -12px color-mix(in oklab, ${c.text} 11%, transparent), 0 2px 6px -1px color-mix(in oklab, ${c.text} 5.5%, transparent)`,
+    '--sph-shadow-card': isDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 8px 20px -8px rgba(0, 0, 0, 0.48), 0 1px 4px rgba(0, 0, 0, 0.32)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.9), -2px -2px 8px rgba(255, 255, 255, 0.6), 0 7px 18px -8px color-mix(in oklab, ${c.text} 10%, transparent), 0 1px 3px color-mix(in oklab, ${c.text} 5%, transparent)`,
+    '--sph-shadow-hover': isDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 36px -12px rgba(0, 0, 0, 0.64), 0 4px 12px -2px rgba(0, 0, 0, 0.42)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.98), -4px -4px 12px rgba(255, 255, 255, 0.78), 0 16px 34px -12px color-mix(in oklab, ${c.text} 14%, transparent), 0 4px 10px -2px color-mix(in oklab, ${c.text} 6.5%, transparent)`,
+    '--sph-shadow-inset': isDark
+      ? 'inset 0 2px 6px rgba(0, 0, 0, 0.44), inset 0 -1px 0 rgba(255, 255, 255, 0.055)'
+      : `inset 0 2px 5px color-mix(in oklab, ${c.text} 7.5%, transparent), inset 0 -1px 0 rgba(255, 255, 255, 0.82)`,
+    '--sph-shadow-btn': isDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.085), 0 4px 10px -3px rgba(0, 0, 0, 0.46)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 3px 9px -3px color-mix(in oklab, ${c.text} 11%, transparent), 0 1px 2px color-mix(in oklab, ${c.text} 5.5%, transparent)`,
+    '--sph-shadow-btn-active': isDark
+      ? 'inset 0 2px 5px rgba(0, 0, 0, 0.5)'
+      : `inset 0 2px 4px color-mix(in oklab, ${c.text} 10%, transparent)`,
+    '--sph-shadow-accent': isDark
+      ? `inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 22px -6px color-mix(in oklab, ${c.accent} 50%, transparent), 0 2px 6px -1px rgba(0, 0, 0, 0.38)`
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 20px -6px color-mix(in oklab, ${c.accent} 44%, transparent), 0 2px 6px -1px color-mix(in oklab, ${c.accent} 24%, transparent)`,
+    '--sph-shadow-soft': isDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 20px -8px rgba(0, 0, 0, 0.48)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 7px 18px -8px color-mix(in oklab, ${c.text} 10%, transparent)`,
+    '--sph-shadow-float': isDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 24px 56px -14px rgba(0, 0, 0, 0.72), 0 4px 16px -4px rgba(0, 0, 0, 0.45)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 24px 56px -14px color-mix(in oklab, ${c.text} 18%, transparent), 0 6px 18px -6px color-mix(in oklab, ${c.text} 9%, transparent)`,
     '--sph-accent': c.accent,
     '--sph-accent-fg': accentFg,
-    '--sph-accent-soft': `color-mix(in srgb, ${c.accent} ${isDark ? '16%' : '11%'}, transparent)`,
-    '--sph-accent-medium': `color-mix(in srgb, ${c.accent} ${isDark ? '26%' : '19%'}, transparent)`,
-    '--sph-accent-border': `color-mix(in srgb, ${c.accent} ${isDark ? '38%' : '28%'}, transparent)`,
-    '--sph-heat-0': `color-mix(in srgb, ${c.text} ${isDark ? '7.5%' : '5.5%'}, transparent)`,
-    '--sph-heat-1': `color-mix(in srgb, ${c.accent} 26%, transparent)`,
-    '--sph-heat-2': `color-mix(in srgb, ${c.accent} 48%, transparent)`,
-    '--sph-heat-3': `color-mix(in srgb, ${c.accent} 72%, transparent)`,
+    '--sph-accent-soft': `color-mix(in oklab, ${c.accent} ${isDark ? '16%' : '11%'}, transparent)`,
+    '--sph-accent-medium': `color-mix(in oklab, ${c.accent} ${isDark ? '26%' : '19%'}, transparent)`,
+    '--sph-accent-border': `color-mix(in oklab, ${c.accent} ${isDark ? '38%' : '28%'}, transparent)`,
+    '--sph-heat-0': `color-mix(in oklab, ${c.text} ${isDark ? '7.5%' : '5.5%'}, transparent)`,
+    '--sph-heat-1': `color-mix(in oklab, ${c.accent} 26%, transparent)`,
+    '--sph-heat-2': `color-mix(in oklab, ${c.accent} 48%, transparent)`,
+    '--sph-heat-3': `color-mix(in oklab, ${c.accent} 72%, transparent)`,
     '--sph-heat-4': c.accent,
-    '--sph-backdrop': isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(15, 23, 42, 0.34)',
+    '--sph-backdrop': isDark ? 'rgba(0, 0, 0, 0.58)' : 'rgba(15, 23, 42, 0.3)',
   };
 }

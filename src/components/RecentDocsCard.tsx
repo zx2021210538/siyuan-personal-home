@@ -205,6 +205,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
           tabIndex={0}
           onClick={() => onOpenDoc(doc.id)}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               onOpenDoc(doc.id);
@@ -269,6 +270,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
           tabIndex={0}
           onClick={() => onOpenDoc(doc.id)}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               onOpenDoc(doc.id);
@@ -304,6 +306,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
         tabIndex={0}
         onClick={() => onOpenDoc(doc.id)}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onOpenDoc(doc.id);
@@ -379,13 +382,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                   {group.items.length}
                 </span>
               </div>
-              <div
-                className={
-                  viewStyle === 'grid'
-                    ? 'grid grid-cols-1 sm:grid-cols-2 gap-5'
-                    : 'flex flex-col'
-                }
-              >
+              <div className={viewStyle === 'grid' ? 'sph-notes-card-grid' : 'flex flex-col gap-1'}>
                 {group.items.map(renderDocItem)}
               </div>
             </div>
@@ -398,8 +395,8 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
       <div
         className={
           viewStyle === 'grid' && navigatorMode
-            ? 'grid grid-cols-1 sm:grid-cols-2 gap-5'
-            : 'flex flex-col'
+            ? 'sph-notes-card-grid'
+            : 'flex flex-col gap-1'
         }
       >
         {items.map(renderDocItem)}
@@ -414,10 +411,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
     return (
       <section className="sph-notes-split">
         {/* Left Notebook Navigator Sidebar */}
-        <aside
-          className="flex flex-col gap-5 pr-3"
-          style={{ borderRight: '1px solid var(--sph-hairline)' }}
-        >
+        <aside className="sph-panel p-4 flex flex-col gap-5">
           <div className="flex flex-col gap-1" role="tablist">
             <div className="text-[11px] font-medium px-2.5 pb-1" style={{ color: 'var(--sph-subtle)' }}>
               视图
@@ -427,11 +421,16 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
               role="tab"
               aria-selected={activeTab === 'modified'}
               onClick={() => onChangeTab('modified')}
-              className="w-full px-3 py-2 rounded-lg text-[13.5px] font-medium flex items-center gap-2 text-left transition-colors"
-              style={{
-                backgroundColor: activeTab === 'modified' ? 'var(--sph-accent-soft)' : 'transparent',
-                color: activeTab === 'modified' ? 'var(--sph-accent)' : 'var(--sph-text)',
-              }}
+              className="w-full px-3 py-2 rounded-xl text-[13.5px] font-medium flex items-center gap-2 text-left transition-all"
+              style={
+                activeTab === 'modified'
+                  ? {
+                      background: 'var(--sph-accent-soft)',
+                      color: 'var(--sph-accent)',
+                      boxShadow: 'var(--sph-shadow-inset)',
+                    }
+                  : { color: 'var(--sph-text)' }
+              }
             >
               <Clock size={14} />
               <span>最近改过</span>
@@ -441,11 +440,16 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
               role="tab"
               aria-selected={activeTab === 'read'}
               onClick={() => onChangeTab('read')}
-              className="w-full px-3 py-2 rounded-lg text-[13.5px] font-medium flex items-center gap-2 text-left transition-colors"
-              style={{
-                backgroundColor: activeTab === 'read' ? 'var(--sph-accent-soft)' : 'transparent',
-                color: activeTab === 'read' ? 'var(--sph-accent)' : 'var(--sph-text)',
-              }}
+              className="w-full px-3 py-2 rounded-xl text-[13.5px] font-medium flex items-center gap-2 text-left transition-all"
+              style={
+                activeTab === 'read'
+                  ? {
+                      background: 'var(--sph-accent-soft)',
+                      color: 'var(--sph-accent)',
+                      boxShadow: 'var(--sph-shadow-inset)',
+                    }
+                  : { color: 'var(--sph-text)' }
+              }
             >
               <Eye size={14} />
               <span>最近读过</span>
@@ -643,10 +647,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                           {prefs.previewLines === 0 ? '紧凑模式' : `${prefs.previewLines} 行`}
                         </span>
                       </div>
-                      <div
-                        className="grid grid-cols-6 gap-1 p-1 rounded-lg"
-                        style={{ backgroundColor: 'var(--sph-wash)' }}
-                      >
+                      <div className="sph-segmented !grid grid-cols-6 gap-1 p-1 w-full">
                         {PREVIEW_LINE_OPTIONS.map((n) => {
                           const active = prefs.previewLines === n;
                           return (
@@ -656,12 +657,8 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                               aria-label={n === 0 ? '紧凑模式（0行）' : `预览 ${n} 行`}
                               aria-pressed={active}
                               onClick={() => patchPrefs({ previewLines: n })}
-                              className="py-1 rounded-md text-xs sph-num-font font-medium transition-colors"
-                              style={{
-                                backgroundColor: active ? 'var(--sph-card)' : 'transparent',
-                                color: active ? 'var(--sph-accent)' : 'var(--sph-muted)',
-                                boxShadow: active ? 'var(--sph-shadow-soft)' : 'none',
-                              }}
+                              className="sph-segmented-item py-1 text-xs sph-num-font font-medium"
+                              style={active ? { color: 'var(--sph-accent)' } : undefined}
                             >
                               {n}
                             </button>
@@ -757,31 +754,22 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
               </div>
 
               {/* List / Grid View Switcher */}
-              <div
-                className="inline-flex rounded-lg p-0.5 gap-0.5"
-                style={{ backgroundColor: 'var(--sph-wash)' }}
-              >
+              <div className="sph-segmented">
                 <button
                   type="button"
                   aria-label="列表视图"
+                  data-active={viewStyle === 'list'}
                   onClick={() => setViewStyle('list')}
-                  className="p-1.5 rounded-md transition-colors"
-                  style={{
-                    backgroundColor: viewStyle === 'list' ? 'var(--sph-card)' : 'transparent',
-                    color: viewStyle === 'list' ? 'var(--sph-text)' : 'var(--sph-muted)',
-                  }}
+                  className="sph-segmented-item p-1.5"
                 >
                   <LayoutList size={14} />
                 </button>
                 <button
                   type="button"
                   aria-label="卡片网格视图"
+                  data-active={viewStyle === 'grid'}
                   onClick={() => setViewStyle('grid')}
-                  className="p-1.5 rounded-md transition-colors"
-                  style={{
-                    backgroundColor: viewStyle === 'grid' ? 'var(--sph-card)' : 'transparent',
-                    color: viewStyle === 'grid' ? 'var(--sph-text)' : 'var(--sph-muted)',
-                  }}
+                  className="sph-segmented-item p-1.5"
                 >
                   <LayoutGrid size={14} />
                 </button>
@@ -822,21 +810,13 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          className="inline-flex rounded-lg p-0.5 gap-0.5"
-          style={{ backgroundColor: 'var(--sph-wash)' }}
-          role="tablist"
-        >
+        <div className="sph-segmented" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'modified'}
             onClick={() => onChangeTab('modified')}
-            className="px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5"
-            style={{
-              backgroundColor: activeTab === 'modified' ? 'var(--sph-card)' : 'transparent',
-              color: activeTab === 'modified' ? 'var(--sph-text)' : 'var(--sph-muted)',
-            }}
+            className="sph-segmented-item px-3 py-1 text-xs font-medium flex items-center gap-1.5"
           >
             <Clock size={12} />
             <span>最近改过</span>
@@ -846,11 +826,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
             role="tab"
             aria-selected={activeTab === 'read'}
             onClick={() => onChangeTab('read')}
-            className="px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5"
-            style={{
-              backgroundColor: activeTab === 'read' ? 'var(--sph-card)' : 'transparent',
-              color: activeTab === 'read' ? 'var(--sph-text)' : 'var(--sph-muted)',
-            }}
+            className="sph-segmented-item px-3 py-1 text-xs font-medium flex items-center gap-1.5"
           >
             <Eye size={12} />
             <span>最近读过</span>

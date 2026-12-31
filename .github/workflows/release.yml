@@ -30,6 +30,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify release tag matches package and plugin versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          PKG_VER="$(node -p "require('./package.json').version")"
+          PLUGIN_VER="$(node -p "require('./public/plugin.json').version")"
+          if [ "$TAG_VER" != "$PKG_VER" ] || [ "$TAG_VER" != "$PLUGIN_VER" ]; then
+            echo "Version mismatch: tag=$TAG_VER package.json=$PKG_VER plugin.json=$PLUGIN_VER"
+            exit 1
+          fi
+
       - name: Type-check, test, and build package.zip
         run: |
           pnpm type-check

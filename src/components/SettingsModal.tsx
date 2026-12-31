@@ -252,23 +252,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   : `${settings.previewLines ?? 2} 行`}
               </span>
             </div>
-            <div
-              className="grid grid-cols-6 gap-1 p-1 rounded-lg"
-              style={{ backgroundColor: 'var(--sph-wash)' }}
-            >
+            <div className="sph-segmented !grid grid-cols-6 gap-1 p-1 w-full">
               {PREVIEW_OPTIONS.map((n) => {
                 const active = (settings.previewLines ?? 2) === n;
                 return (
                   <button
                     key={n}
                     type="button"
+                    data-active={active}
                     onClick={() => onChangeSettings({ previewLines: n })}
-                    className="py-1 rounded-md text-xs sph-num-font font-medium transition-colors"
-                    style={{
-                      backgroundColor: active ? 'var(--sph-card)' : 'transparent',
-                      color: active ? 'var(--sph-accent)' : 'var(--sph-muted)',
-                      boxShadow: active ? 'var(--sph-shadow-soft)' : 'none',
-                    }}
+                    className="sph-segmented-item py-1 text-xs sph-num-font font-medium"
+                    style={active ? { color: 'var(--sph-accent)' } : undefined}
                   >
                     {n}
                   </button>
@@ -302,12 +296,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           type="button"
                           aria-pressed={isHidden}
                           onClick={() => onToggleHiddenNotebook(nb.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-colors"
-                          style={{
-                            backgroundColor: isHidden ? 'var(--sph-accent-soft)' : 'var(--sph-wash)',
-                            color: isHidden ? 'var(--sph-accent)' : 'var(--sph-muted)',
-                            border: `1px solid ${isHidden ? 'var(--sph-accent-border)' : 'var(--sph-hairline)'}`,
-                          }}
+                          className="sph-pill-btn px-2.5 py-1 text-xs"
+                          style={
+                            isHidden
+                              ? {
+                                  background: 'var(--sph-accent-soft)',
+                                  color: 'var(--sph-accent)',
+                                  borderColor: 'var(--sph-accent-border)',
+                                }
+                              : { color: 'var(--sph-muted)' }
+                          }
                         >
                           {isHidden && <EyeOff size={11} />}
                           <span>{nb.name}</span>
@@ -338,7 +336,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       value={hiddenIdDraft}
                       onChange={(e) => setHiddenIdDraft(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                           e.preventDefault();
                           handleSubmitHiddenIds();
                         }
@@ -374,12 +372,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         return (
                           <span
                             key={hid}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] max-w-full"
-                            style={{
-                              backgroundColor: 'var(--sph-wash)',
-                              border: '1px solid var(--sph-hairline)',
-                              color: 'var(--sph-text)',
-                            }}
+                            className="sph-well inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] max-w-full"
+                            style={{ color: 'var(--sph-text)' }}
                           >
                             <EyeOff size={11} style={{ color: 'var(--sph-accent)' }} className="shrink-0" />
                             <span className="truncate">

@@ -6,14 +6,16 @@ import {
   Check,
   CheckSquare,
   Compass,
+  ExternalLink,
   Palette,
   RefreshCw,
   Settings,
 } from 'lucide-react';
 import { DocPickerModal } from '../components/DocPickerModal';
+import { FullCalendarBoard } from '../components/FullCalendarBoard';
+import { HabitIcon } from '../components/EmojiPickerButton';
 import { HabitCard, type CreateHabitDraft } from '../components/HabitCard';
 import { HabitDetailModal } from '../components/HabitDetailModal';
-import { MiniCalendarCard } from '../components/MiniCalendarCard';
 import { RecentDocsCard } from '../components/RecentDocsCard';
 import { SettingsModal } from '../components/SettingsModal';
 import { StatsHeatmapCard } from '../components/StatsHeatmapCard';
@@ -46,7 +48,6 @@ import {
   type TasksStore,
 } from '../domain/types';
 import {
-  fetchDailyNoteByDate,
   fetchMonthCalendarDays,
   fetchTodayDailyNote,
   openOrCreateDailyNote,
@@ -159,9 +160,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [calYear, setCalYear] = useState<number>(currentYear);
   const [calMonth, setCalMonth] = useState<number>(currentMonth);
   const [calendarDays, setCalendarDays] = useState<Record<string, MonthCalendarDay>>({});
-  const [selectedJournalDate, setSelectedJournalDate] = useState<string>(todayStr);
-  const [selectedJournalNote, setSelectedJournalNote] = useState<DocPreviewItem | null>(null);
-  const [selectedJournalLoading, setSelectedJournalLoading] = useState<boolean>(false);
 
   const [recentTab, setRecentTab] = useState<RecentTabKey>('modified');
   const [recentNotebookId, setRecentNotebookId] = useState<string>('all');
@@ -197,10 +195,12 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [protyleRefreshNonce, setProtyleRefreshNonce] = useState<number>(0);
+  const [failedOverviewThumbs, setFailedOverviewThumbs] = useState<Set<string>>(() => new Set());
+  const [failedOverviewIcons, setFailedOverviewIcons] = useState<Set<string>>(() => new Set());
 
   const recentReqIdRef = useRef(0);
   const diaryReqIdRef = useRef(0);
-  const journalPreviewReqIdRef = useRef(0);
+  const hasBootstrappedRef = useRef(false);
   const keywordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightDailyDatesRef = useRef<Set<string>>(new Set());
 
@@ -304,16 +304,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         setHeatmapData(hm);
         setCalendarDays(calMap);
         setTodayDailyNote(todayDoc);
-        if (selectedJournalDate === todayStr) {
-          setSelectedJournalNote(todayDoc);
-        }
       } finally {
         if (reqId === diaryReqIdRef.current) {
           setTodayLoading(false);
         }
       }
     },
-    [api, todayStr, selectedJournalDate],
+    [api, todayStr],
   );
 
   const loadRecentDocs = useCallback(
@@ -414,7 +411,11 @@ export const HomePage: React.FC<HomePageProps> = ({
         ),
         resolveHiddenIdLabels(api, nbs, loadedSettings.hiddenRecentIds ?? []).then(setHiddenIdLabels),
       ]);
-      setProtyleRefreshNonce((n) => n + 1);
+      if (hasBootstrappedRef.current) {
+        setProtyleRefreshNonce((n) => n + 1);
+      } else {
+        hasBootstrappedRef.current = true;
+      }
     } catch (err) {
       reportError(err, '加载个人主页数据时发生错误');
     } finally {
@@ -482,10 +483,6 @@ export const HomePage: React.FC<HomePageProps> = ({
         calMonth,
         settings.showDiaryTodoBadge,
       );
-      if (selectedJournalDate !== todayStr) {
-        const doc = await fetchDailyNoteByDate(api, nbId, selectedJournalDate, nbName);
-        setSelectedJournalNote(doc);
-      }
     }, '切换日记本失败');
   };
 
@@ -512,29 +509,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     }, '加载月历失败');
   };
 
-  const handleSelectJournalDate = async (dateStr: string) => {
-    setSelectedJournalDate(dateStr);
-    const reqId = ++journalPreviewReqIdRef.current;
-    setSelectedJournalLoading(true);
-    try {
-      const doc = await fetchDailyNoteByDate(
-        api,
-        activeDiaryNotebookId,
-        dateStr,
-        activeNotebookName,
-      );
-      if (reqId === journalPreviewReqIdRef.current) {
-        setSelectedJournalNote(doc);
-      }
-    } catch (err) {
-      reportError(err, '读取该日日记预览失败');
-    } finally {
-      if (reqId === journalPreviewReqIdRef.current) {
-        setSelectedJournalLoading(false);
-      }
-    }
-  };
-
   const handleClickDiaryDate = async (dateStr: string) => {
     const lockKey = `${activeDiaryNotebookId}:${dateStr}`;
     if (inFlightDailyDatesRef.current.has(lockKey)) return;
@@ -550,15 +524,6 @@ export const HomePage: React.FC<HomePageProps> = ({
         calMonth,
         settings.showDiaryTodoBadge,
       );
-      if (dateStr === selectedJournalDate) {
-        const refreshed = await fetchDailyNoteByDate(
-          api,
-          activeDiaryNotebookId,
-          dateStr,
-          activeNotebookName,
-        );
-        setSelectedJournalNote(refreshed);
-      }
     } catch (err) {
       reportError(err, '打开或创建日记失败');
     } finally {
@@ -567,6 +532,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleChangeRecentTab = async (tab: RecentTabKey) => {
+    if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
     await safeRun(async () => {
       setRecentTab(tab);
       await handlePatchSettings({ recentTab: tab });
@@ -588,6 +554,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleToggleHideDailyNotes = async () => {
+    if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
     await safeRun(async () => {
       const nextVal = !settings.hideDailyNotesInRecent;
       await handlePatchSettings({ hideDailyNotesInRecent: nextVal });
@@ -607,6 +574,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleToggleHiddenNotebook = async (nbId: string) => {
+    if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
     await safeRun(async () => {
       const curr = settings.hiddenRecentNotebookIds ?? [];
       const exists = curr.includes(nbId);
@@ -628,6 +596,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleAddHiddenIds = async (incoming: string[]) => {
+    if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
     await safeRun(async () => {
       const curr = settings.hiddenRecentIds ?? [];
       const merged = Array.from(new Set([...curr, ...incoming.map((x) => x.trim()).filter(Boolean)]));
@@ -650,6 +619,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleRemoveHiddenId = async (targetId: string) => {
+    if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
     await safeRun(async () => {
       const curr = settings.hiddenRecentIds ?? [];
       const nextIds = curr.filter((id) => id !== targetId);
@@ -670,6 +640,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleChangeRecentNotebook = async (nbId: string) => {
+    if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
     await safeRun(async () => {
       setRecentNotebookId(nbId);
       await loadRecentDocs(
@@ -759,15 +730,16 @@ export const HomePage: React.FC<HomePageProps> = ({
     }, '创建习惯失败');
   };
 
-  const handleToggleHabitToday = async (habitId: string) => {
+  const handleToggleHabitDate = async (habitId: string, dateStr: string) => {
+    if (dateStr > todayStr) return;
     await safeRun(async () => {
       const now = Date.now();
       const nextStore = await storage.updateHabits((curr) => {
         const habit = curr.habits.find((h) => h.id === habitId);
         const map = { ...(curr.checkins[habitId] ?? {}) };
-        const existing = map[todayStr];
+        const existing = map[dateStr];
         const nextDone = !existing?.done;
-        map[todayStr] = {
+        map[dateStr] = {
           done: nextDone,
           durationMinutes: nextDone
             ? existing?.durationMinutes ??
@@ -784,6 +756,10 @@ export const HomePage: React.FC<HomePageProps> = ({
       });
       setHabitsStore(nextStore);
     }, '习惯打卡保存失败');
+  };
+
+  const handleToggleHabitToday = async (habitId: string) => {
+    await handleToggleHabitDate(habitId, todayStr);
   };
 
   const handleUpdateHabitTodayDuration = async (habitId: string, minutes: number) => {
@@ -862,6 +838,10 @@ export const HomePage: React.FC<HomePageProps> = ({
     setActiveHabitId(null);
   };
 
+  const handleRestoreHabit = async (habitId: string) => {
+    await handleUpdateHabit(habitId, { archived: false });
+  };
+
   const handleDeleteHabit = async (habitId: string) => {
     await handleUpdateHabit(habitId, { deleted: true });
     setActiveHabitId(null);
@@ -923,13 +903,15 @@ export const HomePage: React.FC<HomePageProps> = ({
     await handleUpdateTask(taskId, { deleted: true });
   };
 
-  const handleClearCompletedTasks = async () => {
+  const handleClearCompletedTasks = async (categoryId = 'all') => {
     await safeRun(async () => {
       const now = Date.now();
       const nextStore = await storage.updateTasks((curr) => ({
         ...curr,
         tasks: curr.tasks.map((t) =>
-          t.completed && !t.deleted ? { ...t, deleted: true, updatedAt: now } : t,
+          t.completed && !t.deleted && (categoryId === 'all' || t.categoryId === categoryId)
+            ? { ...t, deleted: true, updatedAt: now }
+            : t,
         ),
       }));
       setTasksStore(nextStore);
@@ -963,17 +945,21 @@ export const HomePage: React.FC<HomePageProps> = ({
     await bootstrapAll();
   };
 
-  const visibleHabitsSorted = useMemo(
+  const nonDeletedHabitsSorted = useMemo(
     () =>
       habitsStore.habits
-        .filter((h) => !h.deleted && !h.archived)
+        .filter((h) => !h.deleted)
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [habitsStore.habits],
   );
+  const visibleHabitsSorted = useMemo(
+    () => nonDeletedHabitsSorted.filter((h) => !h.archived),
+    [nonDeletedHabitsSorted],
+  );
   const activeHabit = activeHabitId
-    ? visibleHabitsSorted.find((h) => h.id === activeHabitId) ?? null
+    ? habitsStore.habits.find((h) => !h.deleted && h.id === activeHabitId) ?? null
     : null;
-  const activeHabitIdx = activeHabit
+  const activeHabitIdx = activeHabit && !activeHabit.archived
     ? visibleHabitsSorted.findIndex((h) => h.id === activeHabit.id)
     : -1;
 
@@ -1076,7 +1062,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     >
       {/* Top Minimal Editorial Navigation Bar */}
       <nav className="sph-nav-bar">
-        <div className="max-w-[1160px] mx-auto px-6 sm:px-10 flex items-center justify-between gap-4">
+        <div className="sph-shell flex items-center justify-between gap-4">
           <div className="sph-nav-tabs" role="tablist" aria-label="个人主页功能页签">
             {SUB_TABS.map((tab) => {
               const Icon = tab.icon;
@@ -1130,21 +1116,27 @@ export const HomePage: React.FC<HomePageProps> = ({
       </nav>
 
       {/* Main Content Container */}
-      <main className="max-w-[1160px] mx-auto px-6 sm:px-10 py-8 sm:py-10 flex flex-col gap-9">
+      <main className="sph-shell sph-main-container pt-4 pb-6 sm:pt-5 sm:pb-7 flex flex-col gap-7">
         {errorBanner && (
           <div
             className="rounded-xl px-4 py-3 text-xs flex items-center justify-between gap-2"
             style={{
-              backgroundColor: 'rgba(190, 18, 60, 0.08)',
-              border: '1px solid rgba(190, 18, 60, 0.22)',
-              color: '#be123c',
+              backgroundColor:
+                effectiveTheme.mode === 'dark'
+                  ? 'rgba(244, 63, 94, 0.16)'
+                  : 'rgba(190, 18, 60, 0.08)',
+              border:
+                effectiveTheme.mode === 'dark'
+                  ? '1px solid rgba(251, 113, 133, 0.35)'
+                  : '1px solid rgba(190, 18, 60, 0.22)',
+              color: effectiveTheme.mode === 'dark' ? '#fda4af' : '#be123c',
             }}
           >
             <span>{errorBanner}</span>
             <button
               type="button"
               className="text-xs font-medium"
-              style={{ color: '#be123c' }}
+              style={{ color: effectiveTheme.mode === 'dark' ? '#fda4af' : '#be123c' }}
               onClick={() => setErrorBanner(null)}
             >
               关闭
@@ -1173,11 +1165,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('plan')}
-                  className="sph-btn px-3.5 py-2 sph-num-font"
+                  className="sph-btn !rounded-full px-4 py-2 sph-num-font"
                 >
                   <span
                     className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: 'var(--sph-accent)' }}
+                    style={{
+                      backgroundColor: 'var(--sph-accent)',
+                      boxShadow: '0 0 0 3px var(--sph-accent-soft)',
+                    }}
                   />
                   <span>
                     今日习惯 {doneHabitsTodayCount}/{visibleHabitsSorted.length} · 待办 {totalActiveTasks} 项
@@ -1230,9 +1225,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </button>
                   </div>
 
-                  <div className="sph-panel p-5 flex flex-col gap-4 flex-1">
+                  <div className="sph-panel p-5 sm:p-6 flex flex-col gap-5 flex-1">
                     {/* Quick Habits Strip */}
-                    <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-2.5">
                       <div className="text-xs" style={{ color: 'var(--sph-subtle)' }}>
                         习惯打卡
                       </div>
@@ -1249,14 +1244,26 @@ export const HomePage: React.FC<HomePageProps> = ({
                                 key={h.id}
                                 type="button"
                                 onClick={() => void handleToggleHabitToday(h.id)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all"
-                                style={{
-                                  backgroundColor: done ? h.color : 'var(--sph-card)',
-                                  color: done ? '#ffffff' : 'var(--sph-text)',
-                                  border: `1px solid ${done ? h.color : 'var(--sph-hairline)'}`,
-                                }}
+                                className="sph-pill-btn px-3.5 py-1.5 text-xs font-medium"
+                                style={
+                                  done
+                                    ? {
+                                        background: `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, ${h.color}) 0%, ${h.color} 100%)`,
+                                        color: '#ffffff',
+                                        borderColor: h.color,
+                                        boxShadow: `0 6px 16px -6px color-mix(in oklab, ${h.color} 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28)`,
+                                      }
+                                    : undefined
+                                }
                               >
-                                {done ? <Check size={12} strokeWidth={3} /> : <span>{h.icon}</span>}
+                                {done ? (
+                                  <Check size={12} strokeWidth={3} />
+                                ) : (
+                                  <HabitIcon
+                                    icon={h.icon}
+                                    imgClassName="w-3.5 h-3.5 object-contain shrink-0"
+                                  />
+                                )}
                                 <span>{h.name}</span>
                               </button>
                             );
@@ -1267,10 +1274,10 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                     {/* Quick Priority Tasks */}
                     <div
-                      className="flex flex-col gap-1.5 pt-3"
+                      className="flex flex-col gap-1 pt-3.5"
                       style={{ borderTop: '1px solid var(--sph-hairline)' }}
                     >
-                      <div className="text-xs pb-0.5" style={{ color: 'var(--sph-subtle)' }}>
+                      <div className="text-xs pb-1" style={{ color: 'var(--sph-subtle)' }}>
                         近期重点待办
                       </div>
                       {topActiveTasks.length === 0 ? (
@@ -1283,22 +1290,45 @@ export const HomePage: React.FC<HomePageProps> = ({
                           return (
                             <div
                               key={t.id}
-                              className="flex items-center gap-2.5 py-1.5 text-[13.5px]"
+                              className="flex items-center gap-2.5 px-2.5 py-2 -mx-2.5 rounded-xl text-[13.5px] transition-colors"
                             >
                               <button
                                 type="button"
                                 aria-label={`完成任务 ${t.title}`}
                                 onClick={() => void handleToggleTaskComplete(t.id)}
                                 className="w-4 h-4 rounded-[5px] shrink-0 flex items-center justify-center"
-                                style={{ border: '1.5px solid var(--sph-border-strong)' }}
+                                style={{
+                                  border: '1.5px solid var(--sph-border-strong)',
+                                  background: 'var(--sph-surface-well)',
+                                  boxShadow: 'var(--sph-shadow-inset)',
+                                }}
                               />
                               <span
-                                className="px-1.5 py-0.5 rounded text-[10.5px] shrink-0"
+                                className="px-1.5 py-0.5 rounded-md text-[10.5px] shrink-0"
                                 style={{ backgroundColor: pm.bg, color: pm.color }}
                               >
                                 {pm.label}
                               </span>
-                              <span className="truncate flex-1">{t.title}</span>
+                              <button
+                                type="button"
+                                onClick={() => setActiveSubTab('plan')}
+                                title="前往「计划与习惯」管理待办"
+                                className="text-left truncate flex-1 hover:opacity-75 transition-opacity"
+                              >
+                                {t.title}
+                              </button>
+                              {t.linkedDocId && (
+                                <button
+                                  type="button"
+                                  aria-label={`打开关联笔记 ${t.linkedDocTitle || t.title}`}
+                                  title={t.linkedDocTitle || '打开关联笔记'}
+                                  onClick={() => openDoc(t.linkedDocId!)}
+                                  className="p-1 rounded-md shrink-0 hover:opacity-80"
+                                  style={{ color: 'var(--sph-accent)' }}
+                                >
+                                  <ExternalLink size={12} />
+                                </button>
+                              )}
                             </div>
                           );
                         })
@@ -1333,8 +1363,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                   暂无近期笔记
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {recentItems.slice(0, 4).map((doc) => {
+                <div className="sph-overview-notes-grid">
+                  {recentItems.slice(0, 6).map((doc) => {
                     const clampClass =
                       noteCardPrefs.previewLines > 0
                         ? `sph-line-clamp-${Math.max(1, Math.min(5, Math.round(noteCardPrefs.previewLines)))}`
@@ -1353,6 +1383,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         tabIndex={0}
                         onClick={() => openDoc(doc.id)}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             openDoc(doc.id);
@@ -1363,9 +1394,18 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
                           <div>
                             <div className="flex items-center gap-1.5 text-[15.5px] font-medium leading-snug">
-                              {doc.icon?.type === 'emoji' && (
+                              {doc.icon?.type === 'emoji' ? (
                                 <span className="text-sm shrink-0">{doc.icon.value}</span>
-                              )}
+                              ) : doc.icon?.type === 'image' && !failedOverviewIcons.has(doc.id) ? (
+                                <img
+                                  src={doc.icon.value}
+                                  alt=""
+                                  onError={() =>
+                                    setFailedOverviewIcons((prev) => new Set(prev).add(doc.id))
+                                  }
+                                  className="w-4 h-4 rounded-sm object-contain shrink-0"
+                                />
+                              ) : null}
                               <span className="truncate">{doc.title}</span>
                             </div>
                             {noteCardPrefs.previewLines > 0 && doc.snippet && (
@@ -1398,19 +1438,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                             </span>
                           </div>
                         </div>
-                        {noteCardPrefs.showThumbnail && doc.thumbnailUrl && (
-                          <div
-                            className="w-20 h-20 rounded-xl overflow-hidden shrink-0 self-center"
-                            style={{ border: '1px solid var(--sph-hairline)' }}
-                          >
-                            <img
-                              src={doc.thumbnailUrl}
-                              alt={doc.title}
-                              loading="lazy"
-                              className="sph-doc-thumb w-full h-full object-cover"
-                            />
-                          </div>
-                        )}
+                        {noteCardPrefs.showThumbnail &&
+                          doc.thumbnailUrl &&
+                          !failedOverviewThumbs.has(doc.id) && (
+                            <div
+                              className="w-20 h-20 rounded-[14px] overflow-hidden shrink-0 self-center"
+                              style={{
+                                border: '1px solid var(--sph-hairline)',
+                                boxShadow: 'var(--sph-shadow-btn)',
+                              }}
+                            >
+                              <img
+                                src={doc.thumbnailUrl}
+                                alt={doc.title}
+                                loading="lazy"
+                                onError={() =>
+                                  setFailedOverviewThumbs((prev) => new Set(prev).add(doc.id))
+                                }
+                                className="sph-doc-thumb w-full h-full object-cover"
+                              />
+                            </div>
+                          )}
                       </article>
                     );
                   })}
@@ -1423,13 +1471,6 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* TAB 2: NOTES (Notebook Navigator Dual-Pane Studio) */}
         {activeSubTab === 'notes' && (
           <div className="flex flex-col gap-6">
-            <header className="flex flex-col gap-1">
-              <h1 className="text-[28px] font-medium tracking-[0.03em] leading-tight">笔记浏览</h1>
-              <p className="text-[13.5px]" style={{ color: 'var(--sph-muted)' }}>
-                按笔记本、标签与最近读写快速回到你的思考上下文
-              </p>
-            </header>
-
             <RecentDocsCard
               navigatorMode
               viewMode={settings.recentViewMode ?? 'list'}
@@ -1472,81 +1513,38 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
 
-        {/* TAB 3: JOURNAL & CALENDAR */}
+        {/* TAB 3: JOURNAL & CALENDAR (100% Full-Width Desktop Calendar Board) */}
         {activeSubTab === 'journal' && (
-          <div className="flex flex-col gap-8">
-            <header className="flex flex-col gap-1">
-              <h1 className="text-[28px] font-medium tracking-[0.03em] leading-tight">日记与日历</h1>
-              <p className="text-[13.5px]" style={{ color: 'var(--sph-muted)' }}>
-                点选日历任意一天即可原样预览当日日记，或一键按模板新建日记
-              </p>
-            </header>
-
-            <div className="sph-journal-split">
-              <MiniCalendarCard
-                expanded
-                year={calYear}
-                month={calMonth}
-                todayStr={todayStr}
-                selectedDate={selectedJournalDate}
-                weekStartDay={settings.weekStartDay}
-                showTodoBadge={settings.showDiaryTodoBadge}
-                daysMap={calendarDays}
-                notebooks={notebooks}
-                activeNotebookId={activeDiaryNotebookId}
-                onChangeMonth={(y, m) => void handleChangeCalendarMonth(y, m)}
-                onSelectNotebook={(nbId) => void handleSelectDiaryNotebook(nbId)}
-                onClickDate={(d) => void handleSelectJournalDate(d)}
-                onJumpToday={() => {
-                  void handleChangeCalendarMonth(currentYear, currentMonth);
-                  void handleSelectJournalDate(todayStr);
-                }}
-              />
-
-              <TodayDailyNoteCard
-                expanded
-                todayStr={selectedJournalDate}
-                heading={selectedJournalDate === todayStr ? '今日日记' : '日记预览'}
-                createLabel={
-                  selectedJournalDate === todayStr ? '写今天的日记' : '创建这一天的日记'
-                }
-                dailyNote={
-                  selectedJournalDate === todayStr ? todayDailyNote : selectedJournalNote
-                }
-                loading={selectedJournalDate === todayStr ? todayLoading : selectedJournalLoading}
-                mountProtyle={mountProtyle}
-                refreshNonce={protyleRefreshNonce}
-                onOpenDoc={openDoc}
-                onCreateToday={() => void handleClickDiaryDate(selectedJournalDate)}
-              />
-            </div>
-
-            <StatsHeatmapCard
-              heatmapOnly
-              stats={stats}
-              heatmap={heatmapData.days}
-              totalBlocksInYear={heatmapData.totalBlocks}
-              activeDaysInYear={heatmapData.activeDays}
-              year={heatmapYear}
-              showHeatmap={true}
-              weekStartDay={settings.weekStartDay}
-              onChangeYear={(y) => void handleChangeHeatmapYear(y)}
-              onToggleHeatmap={() => undefined}
-              onClickDate={(d) => void handleClickDiaryDate(d)}
-            />
-          </div>
+          <FullCalendarBoard
+            year={calYear}
+            month={calMonth}
+            todayStr={todayStr}
+            weekStartDay={settings.weekStartDay}
+            showTodoBadge={settings.showDiaryTodoBadge}
+            daysMap={calendarDays}
+            notebooks={notebooks}
+            activeNotebookId={activeDiaryNotebookId}
+            habits={nonDeletedHabitsSorted}
+            checkins={habitsStore.checkins}
+            tasks={tasksStore.tasks}
+            disableEscape={Boolean(
+              activeHabitId || docPickerTarget || settingsOpen || themeStudioOpen,
+            )}
+            onChangeMonth={(y, m) => void handleChangeCalendarMonth(y, m)}
+            onSelectNotebook={(nbId) => void handleSelectDiaryNotebook(nbId)}
+            onOpenOrCreateDiary={(d) => void handleClickDiaryDate(d)}
+            onJumpToday={() => void handleChangeCalendarMonth(currentYear, currentMonth)}
+            onToggleHabitDate={(id, d) => void handleToggleHabitDate(id, d)}
+            onToggleTaskComplete={(id) => void handleToggleTaskComplete(id)}
+            onOpenHabitDetail={(id) => setActiveHabitId(id)}
+            onOpenDoc={openDoc}
+            onManagePlan={() => setActiveSubTab('plan')}
+          />
         )}
 
         {/* TAB 4: PLAN & HABITS */}
         {activeSubTab === 'plan' && (
           <div className="flex flex-col gap-6">
-            <header className="flex flex-col gap-1">
-              <h1 className="text-[28px] font-medium tracking-[0.03em] leading-tight">计划与习惯</h1>
-              <p className="text-[13.5px]" style={{ color: 'var(--sph-muted)' }}>
-                不设焦虑的截止时间，只保留每天的习惯节律与按轻重缓急整理的待办
-              </p>
-            </header>
-
             <div className="sph-plan-split">
               <HabitCard
                 habits={habitsStore.habits}
@@ -1557,6 +1555,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onUpdateTodayDuration={(id, mins) => void handleUpdateHabitTodayDuration(id, mins)}
                 onOpenDetail={(id) => setActiveHabitId(id)}
                 onCreateHabit={(draft) => void handleCreateHabit(draft)}
+                onRestoreHabit={(id) => void handleRestoreHabit(id)}
               />
 
               <TaskCard
@@ -1566,7 +1565,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onToggleComplete={(id) => void handleToggleTaskComplete(id)}
                 onUpdateTask={(id, patch) => void handleUpdateTask(id, patch)}
                 onDeleteTask={(id) => void handleDeleteTask(id)}
-                onClearCompleted={() => void handleClearCompletedTasks()}
+                onClearCompleted={(catId) => void handleClearCompletedTasks(catId)}
                 onSaveCategories={(cats) => void handleSaveCategories(cats)}
                 onPickDoc={(id) => setDocPickerTarget({ kind: 'task', id })}
                 onOpenDoc={openDoc}
@@ -1582,8 +1581,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           checkins={habitsStore.checkins[activeHabit.id] ?? {}}
           todayStr={todayStr}
           weekStartDay={settings.weekStartDay}
-          isFirst={activeHabitIdx <= 0}
-          isLast={activeHabitIdx === visibleHabitsSorted.length - 1}
+          isFirst={Boolean(activeHabit.archived) || activeHabitIdx <= 0}
+          isLast={Boolean(activeHabit.archived) || activeHabitIdx === visibleHabitsSorted.length - 1}
+          disableEscape={Boolean(docPickerTarget)}
           onClose={() => setActiveHabitId(null)}
           onSetDateCheckin={(id, dateStr, payload) =>
             void handleSetHabitDateCheckin(id, dateStr, payload)

@@ -79,15 +79,12 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
       ) : dailyNote ? (
         <div
           data-testid="today-daily-note-card"
-          className="sph-panel p-4 sm:p-5 flex flex-col gap-3.5 flex-1 min-w-0"
+          className="sph-panel p-5 sm:p-6 flex flex-col gap-4 flex-1 min-w-0"
         >
           {/* Compact header bar: date badge + clickable title + read-only indicator */}
           <div className="flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="sph-card px-2.5 py-1.5 flex items-baseline gap-1 shrink-0 select-none"
-                style={{ borderRadius: '10px' }}
-              >
+              <div className="sph-well px-3 py-1.5 rounded-[12px] flex items-baseline gap-1 shrink-0 select-none">
                 <span className="text-[11px] font-medium" style={{ color: 'var(--sph-accent)' }}>
                   {CN_MONTHS[monthIdx]}
                 </span>
@@ -117,10 +114,11 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
             </div>
 
             <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] shrink-0 select-none"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] shrink-0 select-none"
               style={{
-                backgroundColor: 'var(--sph-card)',
+                background: 'var(--sph-surface-well)',
                 border: '1px solid var(--sph-hairline)',
+                boxShadow: 'var(--sph-shadow-inset)',
                 color: 'var(--sph-subtle)',
               }}
             >
@@ -135,7 +133,7 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
             mountProtyle={mountProtyle}
             fallbackSnippet={dailyNote.snippet}
             refreshNonce={refreshNonce}
-            heightClass={expanded ? 'h-[560px]' : 'h-[350px]'}
+            heightClass={expanded ? 'sph-protyle-expanded' : 'h-[350px]'}
           />
 
           {/* Footer metadata */}
@@ -168,19 +166,44 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
               ))}
           </div>
         </div>
+      ) : expanded ? (
+        <div className="sph-panel min-h-[540px] px-8 py-12 flex flex-col items-center justify-center text-center gap-5 flex-1">
+          <div className="sph-date-rail w-[76px] shrink-0 py-3.5 px-2.5 flex flex-col items-center justify-center select-none">
+            <span className="text-[11px] font-medium" style={{ color: 'var(--sph-accent)' }}>
+              {CN_MONTHS[monthIdx]}
+            </span>
+            <span className="sph-num-font text-[30px] font-semibold leading-none mt-1">
+              {dayNum}
+            </span>
+          </div>
+          <div className="max-w-sm">
+            <div className="text-[17px] font-medium">这一页还留着白</div>
+            <div className="text-[13.5px] mt-1.5 leading-relaxed" style={{ color: 'var(--sph-muted)' }}>
+              按你的日记模板一键铺纸，记下今日的思绪、进展与片刻灵感。
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sph-btn sph-btn-primary px-5 py-2.5 shrink-0"
+            onClick={onCreateToday}
+          >
+            <PenLine size={13} />
+            <span>{createLabel}</span>
+          </button>
+        </div>
       ) : (
-        <div className="sph-panel px-6 py-7 flex flex-wrap items-center justify-between gap-5 flex-1">
+        <div className="sph-panel px-6 sm:px-7 py-7 sm:py-8 flex flex-wrap items-center justify-between gap-5 flex-1">
           <div className="flex items-center gap-5 min-w-0">
-            <div className="sph-date-rail w-[68px] shrink-0 py-3 px-2 flex flex-col items-center justify-center select-none">
+            <div className="sph-date-rail w-[74px] shrink-0 py-3.5 px-2.5 flex flex-col items-center justify-center select-none">
               <span className="text-[11px] font-medium" style={{ color: 'var(--sph-accent)' }}>
                 {CN_MONTHS[monthIdx]}
               </span>
-              <span className="sph-num-font text-[26px] font-semibold leading-none mt-1">
+              <span className="sph-num-font text-[28px] font-semibold leading-none mt-1">
                 {dayNum}
               </span>
             </div>
             <div className="min-w-0">
-              <div className="text-[15.5px] font-medium">这一页还留着白</div>
+              <div className="text-[16px] font-medium">这一页还留着白</div>
               <div className="text-[13.5px] mt-1 leading-relaxed" style={{ color: 'var(--sph-muted)' }}>
                 按你的日记模板一键铺纸，记下今日的思绪、进展与片刻灵感。
               </div>
@@ -189,7 +212,7 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
 
           <button
             type="button"
-            className="sph-btn sph-btn-primary px-4 py-2 shrink-0"
+            className="sph-btn sph-btn-primary px-4.5 py-2.5 shrink-0"
             onClick={onCreateToday}
           >
             <PenLine size={13} />

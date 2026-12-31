@@ -11,6 +11,8 @@ export interface MiniCalendarCardProps {
   weekStartDay: WeekStartDay;
   showTodoBadge: boolean;
   daysMap: Record<string, MonthCalendarDay>;
+  habitDaySummary?: Record<string, { done: number; total: number }>;
+  taskDoneCounts?: Record<string, number>;
   notebooks: SiYuanNotebook[];
   activeNotebookId: string;
   expanded?: boolean;
@@ -28,6 +30,8 @@ export const MiniCalendarCard: React.FC<MiniCalendarCardProps> = ({
   weekStartDay,
   showTodoBadge,
   daysMap,
+  habitDaySummary,
+  taskDoneCounts,
   notebooks,
   activeNotebookId,
   expanded = false,
@@ -61,7 +65,7 @@ export const MiniCalendarCard: React.FC<MiniCalendarCardProps> = ({
   };
 
   return (
-    <section className="sph-panel p-5 flex flex-col gap-4">
+    <section className="sph-panel p-5 sm:p-6 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
           <h2 className="text-[16px] font-semibold tracking-wide">日记月历</h2>
@@ -70,10 +74,10 @@ export const MiniCalendarCard: React.FC<MiniCalendarCardProps> = ({
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-0.5">
+        <div className="sph-segmented">
           <button
             type="button"
-            className="sph-btn-ghost !p-1"
+            className="sph-btn-ghost !p-1 !rounded-[8px]"
             aria-label="上个月"
             onClick={() => shiftMonth(-1)}
           >
@@ -81,14 +85,14 @@ export const MiniCalendarCard: React.FC<MiniCalendarCardProps> = ({
           </button>
           <button
             type="button"
-            className="sph-btn-ghost px-2 py-0.5 text-xs"
+            className="sph-btn-ghost px-2 py-0.5 text-xs !rounded-[8px]"
             onClick={onJumpToday}
           >
             今天
           </button>
           <button
             type="button"
-            className="sph-btn-ghost !p-1"
+            className="sph-btn-ghost !p-1 !rounded-[8px]"
             aria-label="下个月"
             onClick={() => shiftMonth(1)}
           >
@@ -117,7 +121,7 @@ export const MiniCalendarCard: React.FC<MiniCalendarCardProps> = ({
         </select>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 text-center">
+      <div className="sph-well p-3 grid grid-cols-7 gap-1.5 text-center">
         {weekHeaders.map((w) => (
           <div
             key={w}
@@ -137,35 +141,72 @@ export const MiniCalendarCard: React.FC<MiniCalendarCardProps> = ({
           const isSelected = selectedDate === cell.date && !isToday;
           const hasDiary = Boolean(info?.hasDiary);
           const hasTodo = showTodoBadge && Boolean(info?.hasUnfinishedTodo);
+          const habitInfo = habitDaySummary?.[cell.date];
+          const habitDone = habitInfo?.done ?? 0;
+          const habitTotal = habitInfo?.total ?? 0;
+          const taskDone = taskDoneCounts?.[cell.date] ?? 0;
+          const titleParts = [cell.date];
+          if (hasDiary) titleParts.push('已有日记');
+          if (habitDone > 0) titleParts.push(`习惯打卡 ${habitDone}${habitTotal > 0 ? `/${habitTotal}` : ''}`);
+          if (taskDone > 0) titleParts.push(`完成任务 ${taskDone} 项`);
+          if (hasTodo) titleParts.push('含未完成待办');
 
           return (
             <button
               key={cell.date}
               type="button"
               aria-label={`${cell.date}${hasDiary ? ' 已有日记' : ''}`}
+              title={titleParts.join(' · ')}
               onClick={() => onClickDate(cell.date)}
               className={`sph-cal-day sph-num-font relative ${expanded ? 'h-11 text-[13.5px]' : 'h-9 text-[12.5px]'} flex flex-col items-center justify-center ${isToday ? 'sph-cal-today' : ''}`}
               style={{
                 backgroundColor: isToday
                   ? 'var(--sph-accent)'
-                  : hasDiary
-                    ? 'var(--sph-accent-soft)'
-                    : 'transparent',
+                  : isSelected
+                    ? 'var(--sph-card)'
+                    : hasDiary
+                      ? 'var(--sph-accent-soft)'
+                      : 'transparent',
                 color: isToday
                   ? 'var(--sph-accent-fg)'
-                  : hasDiary
+                  : hasDiary || isSelected
                     ? 'var(--sph-accent)'
                     : 'var(--sph-text)',
                 fontWeight: isToday || hasDiary || isSelected ? 600 : 400,
                 border: isSelected ? '1.5px solid var(--sph-accent)' : '1.5px solid transparent',
+                boxShadow: isSelected ? 'var(--sph-shadow-btn)' : undefined,
               }}
             >
               <span className="leading-none">{cell.day}</span>
-              {isToday && (
-                <span
-                  className="w-1 h-1 rounded-full mt-1"
-                  style={{ backgroundColor: 'var(--sph-accent-fg)', opacity: 0.9 }}
-                />
+              {(habitDone > 0 || taskDone > 0 || isToday) && (
+                <span className="flex items-center justify-center gap-[3px] mt-1 h-1.5">
+                  {habitDone > 0 && (
+                    <span
+                      data-testid={`cal-habit-dot-${cell.date}`}
+                      className="w-1 h-1 rounded-full"
+                      style={{
+                        backgroundColor: isToday ? 'var(--sph-accent-fg)' : '#10b981',
+                        opacity: isToday ? 0.95 : habitTotal > 0 && habitDone < habitTotal ? 0.6 : 1,
+                      }}
+                    />
+                  )}
+                  {taskDone > 0 && (
+                    <span
+                      data-testid={`cal-task-dot-${cell.date}`}
+                      className="w-1 h-1 rounded-full"
+                      style={{
+                        backgroundColor: isToday ? 'var(--sph-accent-fg)' : '#3b82f6',
+                        opacity: isToday ? 0.8 : 0.95,
+                      }}
+                    />
+                  )}
+                  {isToday && habitDone === 0 && taskDone === 0 && (
+                    <span
+                      className="w-1 h-1 rounded-full"
+                      style={{ backgroundColor: 'var(--sph-accent-fg)', opacity: 0.9 }}
+                    />
+                  )}
+                </span>
               )}
               {hasTodo && (
                 <span
@@ -181,7 +222,7 @@ export const MiniCalendarCard: React.FC<MiniCalendarCardProps> = ({
       </div>
 
       <div
-        className="flex items-center justify-between text-[11px] pt-2.5"
+        className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px] pt-2.5"
         style={{ color: 'var(--sph-subtle)', borderTop: '1px solid var(--sph-hairline)' }}
       >
         <span className="inline-flex items-center gap-1.5">
@@ -191,8 +232,20 @@ export const MiniCalendarCard: React.FC<MiniCalendarCardProps> = ({
           />
           <span>已有日记</span>
         </span>
-        {showTodoBadge && (
+        {habitDaySummary && (
           <span className="inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: '#10b981' }} />
+            <span>已打卡</span>
+          </span>
+        )}
+        {taskDoneCounts && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: '#3b82f6' }} />
+            <span>完成任务</span>
+          </span>
+        )}
+        {showTodoBadge && (
+          <span className="inline-flex items-center gap-1.5 ml-auto">
             <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: '#d97706' }} />
             <span>含未完成待办</span>
           </span>

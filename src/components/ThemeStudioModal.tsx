@@ -164,18 +164,21 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
             onSelectTheme(theme.id);
           }
         }}
-        className="rounded-xl p-3 flex flex-col gap-2.5 cursor-pointer transition-all text-left"
+        className="sph-doc-card p-3.5 flex flex-col gap-2.5 cursor-pointer text-left"
         style={{
-          backgroundColor: 'var(--sph-wash)',
-          border: `1.5px solid ${isActive ? 'var(--sph-accent)' : 'var(--sph-hairline)'}`,
+          border: `1.5px solid ${isActive ? 'var(--sph-accent)' : 'var(--sph-border-luminous)'}`,
+          boxShadow: isActive
+            ? '0 0 0 1px var(--sph-accent), var(--sph-shadow-card)'
+            : undefined,
         }}
       >
         {/* Mini visual theme preview */}
         <div
-          className="rounded-lg p-2.5 flex flex-col gap-2"
+          className="rounded-xl p-2.5 flex flex-col gap-2"
           style={{
             backgroundColor: c.canvas,
-            border: `1px solid color-mix(in srgb, ${c.text} 12%, transparent)`,
+            border: `1px solid color-mix(in oklab, ${c.text} 12%, transparent)`,
+            boxShadow: `inset 0 1px 4px color-mix(in oklab, ${c.text} 7%, transparent)`,
           }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -296,10 +299,11 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span
-              className="w-8 h-8 rounded-xl inline-flex items-center justify-center"
+              className="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0"
               style={{
-                backgroundColor: 'var(--sph-accent-soft)',
+                background: 'var(--sph-accent-soft)',
                 color: 'var(--sph-accent)',
+                boxShadow: 'var(--sph-shadow-inset)',
               }}
             >
               <Palette size={16} />
@@ -326,13 +330,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
 
         {/* Custom Theme Editor Panel */}
         {editorOpen ? (
-          <div
-            className="rounded-xl p-4 sm:p-5 flex flex-col gap-4"
-            style={{
-              backgroundColor: 'var(--sph-wash)',
-              border: '1px solid var(--sph-border-strong)',
-            }}
-          >
+          <div className="sph-well p-4 sm:p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[14px] font-medium">
                 {editingId ? '编辑自定义主题' : '新建自定义主题'}
@@ -351,30 +349,23 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                 onChange={(e) => setDraftName(e.target.value)}
                 className="sph-input flex-1 min-w-[180px] py-2 px-3 text-[13px]"
               />
-              <div
-                className="inline-flex rounded-lg p-0.5 gap-0.5"
-                style={{ backgroundColor: 'var(--sph-card)', border: '1px solid var(--sph-hairline)' }}
-              >
+              <div className="sph-segmented">
                 <button
                   type="button"
+                  data-active={draftMode === 'light'}
                   onClick={() => updateDraftMode('light')}
-                  className="px-2.5 py-1 rounded-md text-xs inline-flex items-center gap-1"
-                  style={{
-                    backgroundColor: draftMode === 'light' ? 'var(--sph-accent-soft)' : 'transparent',
-                    color: draftMode === 'light' ? 'var(--sph-accent)' : 'var(--sph-muted)',
-                  }}
+                  className="sph-segmented-item px-2.5 py-1 text-xs inline-flex items-center gap-1"
+                  style={draftMode === 'light' ? { color: 'var(--sph-accent)' } : undefined}
                 >
                   <Sun size={12} />
                   <span>亮色</span>
                 </button>
                 <button
                   type="button"
+                  data-active={draftMode === 'dark'}
                   onClick={() => updateDraftMode('dark')}
-                  className="px-2.5 py-1 rounded-md text-xs inline-flex items-center gap-1"
-                  style={{
-                    backgroundColor: draftMode === 'dark' ? 'var(--sph-accent-soft)' : 'transparent',
-                    color: draftMode === 'dark' ? 'var(--sph-accent)' : 'var(--sph-muted)',
-                  }}
+                  className="sph-segmented-item px-2.5 py-1 text-xs inline-flex items-center gap-1"
+                  style={draftMode === 'dark' ? { color: 'var(--sph-accent)' } : undefined}
                 >
                   <Moon size={12} />
                   <span>暗色</span>
@@ -386,11 +377,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
               {COLOR_FIELDS.map((field) => (
                 <div
                   key={field.key}
-                  className="rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5"
-                  style={{
-                    backgroundColor: 'var(--sph-card)',
-                    border: '1px solid var(--sph-hairline)',
-                  }}
+                  className="sph-card px-3.5 py-2.5 flex items-center justify-between gap-2.5"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-medium">{field.label}</div>
@@ -477,11 +464,8 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
 
               {customThemes.length === 0 ? (
                 <div
-                  className="rounded-xl px-4 py-5 text-center text-xs"
-                  style={{
-                    backgroundColor: 'var(--sph-wash)',
-                    color: 'var(--sph-subtle)',
-                  }}
+                  className="sph-well px-4 py-5 text-center text-xs"
+                  style={{ color: 'var(--sph-subtle)' }}
                 >
                   还没有保存过自定义配色，点击右上角「基于当前主题自定义」即可自由调色并保存。
                 </div>

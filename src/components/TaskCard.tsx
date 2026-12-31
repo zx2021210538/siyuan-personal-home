@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -7,9 +7,11 @@ import {
   ChevronRight,
   ExternalLink,
   Link2,
+  Pencil,
   Plus,
   Settings2,
   Trash2,
+  Unlink,
   X,
 } from 'lucide-react';
 import {
@@ -29,7 +31,7 @@ export interface TaskCardProps {
   onToggleComplete: (taskId: string) => void;
   onUpdateTask: (taskId: string, patch: Partial<TaskItem>) => void;
   onDeleteTask: (taskId: string) => void;
-  onClearCompleted: () => void;
+  onClearCompleted: (categoryId?: string) => void;
   onSaveCategories: (categories: TaskCategory[]) => void;
   onPickDoc: (taskId: string) => void;
   onOpenDoc: (docId: string) => void;
@@ -66,10 +68,21 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
   const [viewMode, setViewMode] = useState<'priority' | 'category'>('priority');
   const [filterCat, setFilterCat] = useState<string>('all');
+  const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState<TaskPriority>('medium');
   const [newCategoryId, setNewCategoryId] = useState<string>('');
   const [showCompleted, setShowCompleted] = useState(false);
+  const [confirmingClearCompleted, setConfirmingClearCompleted] = useState(false);
+
+  const completedTasks = useMemo(
+    () => getCompletedTasks(tasks, filterCat),
+    [tasks, filterCat],
+  );
+
+  useEffect(() => {
+    setConfirmingClearCompleted(false);
+  }, [completedTasks.length, filterCat]);
 
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -87,10 +100,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
   const activeTasks = useMemo(
     () => sortTasksByPriority(getActiveTasks(tasks, filterCat)),
-    [tasks, filterCat],
-  );
-  const completedTasks = useMemo(
-    () => getCompletedTasks(tasks, filterCat),
     [tasks, filterCat],
   );
   const categoryGroups = useMemo(
@@ -119,23 +128,29 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     return (
       <div
         key={task.id}
-        className="group sph-doc-row px-3.5 py-3 flex items-center gap-3 text-[14px]"
-        style={{
-          opacity: task.completed ? 0.56 : 1,
-          borderBottom: '1px solid var(--sph-hairline)',
-          borderRadius: '10px',
-        }}
+        className="group sph-doc-card px-4 py-3.5 flex items-center gap-3 text-[14px]"
+        style={{ opacity: task.completed ? 0.56 : 1 }}
       >
         <button
           type="button"
           aria-label={`完成任务 ${task.title}`}
           onClick={() => onToggleComplete(task.id)}
           className="w-[19px] h-[19px] rounded-[6px] flex items-center justify-center shrink-0 transition-all"
-          style={{
-            backgroundColor: task.completed ? 'var(--sph-accent)' : 'transparent',
-            border: `1.5px solid ${task.completed ? 'var(--sph-accent)' : 'var(--sph-border-strong)'}`,
-            color: 'var(--sph-accent-fg)',
-          }}
+          style={
+            task.completed
+              ? {
+                  backgroundColor: 'var(--sph-accent)',
+                  border: '1.5px solid var(--sph-accent)',
+                  color: 'var(--sph-accent-fg)',
+                  boxShadow: 'var(--sph-shadow-accent)',
+                }
+              : {
+                  background: 'var(--sph-surface-well)',
+                  border: '1.5px solid var(--sph-border-strong)',
+                  boxShadow: 'var(--sph-shadow-inset)',
+                  color: 'var(--sph-accent-fg)',
+                }
+          }
         >
           {task.completed && <Check size={12} strokeWidth={3} />}
         </button>
@@ -189,9 +204,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           </span>
         )}
 
-        {viewMode === 'priority' && cat && (
+        {cat && (
           <button
             type="button"
+            aria-label={`切换 ${task.title} 维度`}
             title="点击切换维度"
             onClick={() => {
               if (validCategories.length <= 1) return;
@@ -199,7 +215,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               const nextCat = validCategories[(idx + 1) % validCategories.length];
               onUpdateTask(task.id, { categoryId: nextCat.id });
             }}
-            className="px-2 py-0.5 rounded-md text-[11px] shrink-0"
+            className="px-2 py-0.5 rounded-md text-[11px] shrink-0 transition-opacity hover:opacity-80"
             style={{
               backgroundColor: 'var(--sph-wash)',
               color: 'var(--sph-muted)',
@@ -210,17 +226,48 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         )}
 
         {task.linkedDocId && (
-          <button
-            type="button"
-            aria-label={`打开关联笔记 ${task.linkedDocTitle || task.title}`}
-            title={task.linkedDocTitle || '打开关联笔记'}
-            onClick={() => onOpenDoc(task.linkedDocId!)}
-            className="p-1 rounded-md shrink-0 hover:opacity-80"
-            style={{ color: 'var(--sph-accent)' }}
-          >
-            <ExternalLink size={13} />
-          </button>
+          <>
+            <button
+              type="button"
+              aria-label={`打开关联笔记 ${task.linkedDocTitle || task.title}`}
+              title={task.linkedDocTitle || '打开关联笔记'}
+              onClick={() => onOpenDoc(task.linkedDocId!)}
+              className="p-1 rounded-md shrink-0 hover:opacity-80"
+              style={{ color: 'var(--sph-accent)' }}
+            >
+              <ExternalLink size={13} />
+            </button>
+            <button
+              type="button"
+              aria-label={`取消关联笔记 ${task.title}`}
+              title="取消关联笔记"
+              onClick={() =>
+                onUpdateTask(task.id, {
+                  linkedDocId: undefined,
+                  linkedDocTitle: undefined,
+                })
+              }
+              className="sph-action-reveal p-1 rounded-md shrink-0"
+              style={{ color: 'var(--sph-muted)' }}
+            >
+              <Unlink size={13} />
+            </button>
+          </>
         )}
+
+        <button
+          type="button"
+          aria-label={`编辑任务 ${task.title}`}
+          title="编辑标题"
+          onClick={() => {
+            setEditingTaskId(task.id);
+            setEditingTitle(task.title);
+          }}
+          className="sph-action-reveal p-1 rounded-md shrink-0"
+          style={{ color: 'var(--sph-muted)' }}
+        >
+          <Pencil size={13} />
+        </button>
 
         <button
           type="button"
@@ -236,6 +283,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         <button
           type="button"
           aria-label={`删除任务 ${task.title}`}
+          title="删除任务"
           onClick={() => onDeleteTask(task.id)}
           className="sph-action-reveal p-1 rounded-md shrink-0"
           style={{ color: 'var(--sph-muted)' }}
@@ -296,7 +344,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 min-h-[34px]">
         <div className="flex items-baseline gap-2.5">
           <h2 className="text-[17px] font-semibold tracking-wide">轻量任务</h2>
           <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
@@ -305,29 +353,20 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div
-            className="inline-flex rounded-lg p-0.5 gap-0.5"
-            style={{ backgroundColor: 'var(--sph-wash)' }}
-          >
+          <div className="sph-segmented">
             <button
               type="button"
+              data-active={viewMode === 'priority'}
               onClick={() => setViewMode('priority')}
-              className="px-2.5 py-1 rounded-md text-xs font-medium transition-all"
-              style={{
-                backgroundColor: viewMode === 'priority' ? 'var(--sph-card)' : 'transparent',
-                color: viewMode === 'priority' ? 'var(--sph-text)' : 'var(--sph-muted)',
-              }}
+              className="sph-segmented-item px-2.5 py-1 text-xs font-medium"
             >
               按优先级
             </button>
             <button
               type="button"
+              data-active={viewMode === 'category'}
               onClick={() => setViewMode('category')}
-              className="px-2.5 py-1 rounded-md text-xs font-medium transition-all"
-              style={{
-                backgroundColor: viewMode === 'category' ? 'var(--sph-card)' : 'transparent',
-                color: viewMode === 'category' ? 'var(--sph-text)' : 'var(--sph-muted)',
-              }}
+              className="sph-segmented-item px-2.5 py-1 text-xs font-medium"
             >
               按维度分组
             </button>
@@ -341,66 +380,35 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           >
             <Settings2 size={14} />
           </button>
+          <button
+            type="button"
+            aria-label={creating ? '取消新建任务' : '新建任务'}
+            className="sph-btn px-3 py-1 text-xs"
+            onClick={() => setCreating((v) => !v)}
+          >
+            <Plus size={13} />
+            <span>{creating ? '取消' : '新建'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Unified quick add bar (strictly no due dates) */}
-      <div className="sph-panel p-2 flex items-center gap-2">
-        <input
-          type="text"
-          placeholder="输入新任务回车添加..."
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleAddTask();
-          }}
-          className="flex-1 min-w-0 bg-transparent border-0 outline-none px-2 py-1 text-[13.5px]"
-          style={{ color: 'var(--sph-text)' }}
-        />
-        <button
-          type="button"
-          title="切换新任务优先级"
-          onClick={() => setNewPriority((p) => cyclePriority(p))}
-          className="px-2.5 py-1 rounded-lg text-xs font-medium shrink-0"
-          style={{
-            backgroundColor: PRIORITY_META[newPriority].bg,
-            color: PRIORITY_META[newPriority].color,
-          }}
-        >
-          {PRIORITY_META[newPriority].label}
-        </button>
-        <select
-          aria-label="新任务维度"
-          value={effectiveNewCategoryId}
-          onChange={(e) => setNewCategoryId(e.target.value)}
-          className="sph-select !py-1 !pl-2.5 !pr-6 !text-xs max-w-[92px]"
-        >
-          {validCategories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {cat.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          aria-label="添加任务"
-          className="sph-btn sph-btn-primary !p-2 shrink-0"
-          onClick={handleAddTask}
-        >
-          <Plus size={14} />
-        </button>
-      </div>
-
-      {/* Category filter pills */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      {/* Category filter pills (Row 2 aligned with HabitCard progress bar) */}
+      <div className="min-h-[28px] flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setFilterCat('all')}
-          className="px-3 py-1 rounded-full text-xs font-medium transition-colors"
-          style={{
-            backgroundColor: filterCat === 'all' ? 'var(--sph-accent)' : 'var(--sph-wash)',
-            color: filterCat === 'all' ? 'var(--sph-accent-fg)' : 'var(--sph-muted)',
-          }}
+          className="sph-pill-btn px-3.5 py-1 text-xs font-medium"
+          style={
+            filterCat === 'all'
+              ? {
+                  background:
+                    'linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, var(--sph-accent)) 0%, var(--sph-accent) 100%)',
+                  color: 'var(--sph-accent-fg)',
+                  borderColor: 'var(--sph-accent)',
+                  boxShadow: 'var(--sph-shadow-accent)',
+                }
+              : { color: 'var(--sph-muted)' }
+          }
         >
           全部
         </button>
@@ -409,16 +417,93 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             key={cat.id}
             type="button"
             onClick={() => setFilterCat(cat.id)}
-            className="px-3 py-1 rounded-full text-xs font-medium transition-colors"
-            style={{
-              backgroundColor: filterCat === cat.id ? 'var(--sph-accent)' : 'var(--sph-wash)',
-              color: filterCat === cat.id ? 'var(--sph-accent-fg)' : 'var(--sph-muted)',
-            }}
+            className="sph-pill-btn px-3.5 py-1 text-xs font-medium"
+            style={
+              filterCat === cat.id
+                ? {
+                    background:
+                      'linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, var(--sph-accent)) 0%, var(--sph-accent) 100%)',
+                    color: 'var(--sph-accent-fg)',
+                    borderColor: 'var(--sph-accent)',
+                    boxShadow: 'var(--sph-shadow-accent)',
+                  }
+                : { color: 'var(--sph-muted)' }
+            }
           >
             {cat.name}
           </button>
         ))}
       </div>
+
+      {/* Collapsible creation card matching HabitCard style (strictly no due dates) */}
+      {creating && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleAddTask();
+          }}
+          className="sph-panel p-5 flex flex-col gap-3.5"
+        >
+          <input
+            type="text"
+            placeholder="输入新任务回车添加..."
+            value={newTitle}
+            autoFocus
+            onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (!e.nativeEvent.isComposing) handleAddTask();
+              }
+              if (e.key === 'Escape') setCreating(false);
+            }}
+            className="sph-input w-full"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="sph-segmented" role="group" aria-label="新任务优先级">
+                {(['high', 'medium', 'low'] as const).map((p) => {
+                  const active = newPriority === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setNewPriority(p)}
+                      className="sph-segmented-item px-2.5 py-1 text-xs font-medium"
+                      style={active ? { color: PRIORITY_META[p].color } : undefined}
+                    >
+                      {PRIORITY_META[p].label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <select
+                aria-label="新任务维度"
+                value={effectiveNewCategoryId}
+                onChange={(e) => setNewCategoryId(e.target.value)}
+                className="sph-select !py-1 !pl-2.5 !pr-7 !text-xs"
+              >
+                {validCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="submit"
+              aria-label="添加任务"
+              className="sph-btn sph-btn-primary px-4 py-1.5"
+            >
+              添加任务
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Inline category manager */}
       {managingCats && (
@@ -509,25 +594,26 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           当前没有待办事项，轻松一下或随时在上方记一条。
         </div>
       ) : viewMode === 'priority' ? (
-        <div className="flex flex-col">{activeTasks.map(renderTaskRow)}</div>
+        <div className="flex flex-col gap-3">{activeTasks.map(renderTaskRow)}</div>
       ) : (
         <div className="flex flex-col gap-5">
           {categoryGroups.map((group) => (
-            <div key={group.category.id} className="flex flex-col gap-1">
+            <div key={group.category.id} className="flex flex-col gap-2.5">
               <div
-                className="text-xs font-semibold px-1 pb-1 flex items-center gap-2"
+                className="text-xs font-semibold px-1 flex items-center gap-2"
                 style={{ color: 'var(--sph-muted)' }}
               >
                 <span
-                  className="w-2 h-2 rounded-full"
+                  className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: group.category.color }}
                 />
                 <span>{group.category.name}</span>
                 <span className="sph-num-font" style={{ color: 'var(--sph-subtle)' }}>
                   ({group.tasks.length})
                 </span>
+                <span className="flex-1 h-px ml-1" style={{ backgroundColor: 'var(--sph-hairline)' }} />
               </div>
-              {group.tasks.map(renderTaskRow)}
+              <div className="flex flex-col gap-3">{group.tasks.map(renderTaskRow)}</div>
             </div>
           ))}
         </div>
@@ -539,24 +625,52 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={() => setShowCompleted((v) => !v)}
+              onClick={() =>
+                setShowCompleted((v) => {
+                  const next = !v;
+                  if (!next) setConfirmingClearCompleted(false);
+                  return next;
+                })
+              }
               className="sph-btn-ghost px-1 py-0.5 text-xs"
             >
               {showCompleted ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               <span>已完成 ({completedTasks.length})</span>
             </button>
-            {showCompleted && (
-              <button
-                type="button"
-                onClick={onClearCompleted}
-                className="sph-btn-ghost px-1.5 py-0.5 text-xs"
-              >
-                清空已完成
-              </button>
-            )}
+            {showCompleted &&
+              (confirmingClearCompleted ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmingClearCompleted(false);
+                      onClearCompleted(filterCat);
+                    }}
+                    className="sph-btn !px-2.5 !py-0.5 text-xs"
+                    style={{ color: '#e11d48', borderColor: 'rgba(225, 29, 72, 0.35)' }}
+                  >
+                    确认清空
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingClearCompleted(false)}
+                    className="sph-btn-ghost px-1.5 py-0.5 text-xs"
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingClearCompleted(true)}
+                  className="sph-btn-ghost px-1.5 py-0.5 text-xs"
+                >
+                  清空已完成
+                </button>
+              ))}
           </div>
           {showCompleted && (
-            <div className="flex flex-col mt-2">{completedTasks.map(renderTaskRow)}</div>
+            <div className="flex flex-col gap-2.5 mt-2.5">{completedTasks.map(renderTaskRow)}</div>
           )}
         </div>
       )}
