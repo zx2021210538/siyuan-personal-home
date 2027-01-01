@@ -207,10 +207,13 @@ export function buildThemeCssVars(theme: HomeThemePreset): Record<string, string
     '--sph-border': `color-mix(in oklab, ${c.text} ${isDark ? '11.5%' : '8.5%'}, transparent)`,
     '--sph-border-strong': `color-mix(in oklab, ${c.text} ${isDark ? '20%' : '16%'}, transparent)`,
     '--sph-border-luminous': isDark
-      ? 'color-mix(in oklab, #FFFFFF 9%, transparent)'
-      : `color-mix(in oklab, ${c.text} 7.5%, transparent)`,
+      ? 'color-mix(in oklab, #FFFFFF 8.5%, transparent)'
+      : `color-mix(in oklab, ${c.text} 6.5%, transparent)`,
     '--sph-hover': `color-mix(in oklab, ${c.text} ${isDark ? '6.5%' : '4.5%'}, transparent)`,
     '--sph-ambient-glow': `color-mix(in oklab, ${c.accent} ${isDark ? '10%' : '5.5%'}, transparent)`,
+    '--sph-surface-sidebar': isDark
+      ? `color-mix(in oklab, ${c.surface} 62%, ${c.canvas})`
+      : `color-mix(in oklab, ${c.wash} 52%, ${c.canvas})`,
     '--sph-surface-raised': isDark
       ? `linear-gradient(180deg, color-mix(in oklab, ${c.wash} 52%, ${c.surface}) 0%, ${c.surface} 100%)`
       : `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 72%, ${c.surface}) 0%, ${c.surface} 100%)`,
@@ -221,14 +224,14 @@ export function buildThemeCssVars(theme: HomeThemePreset): Record<string, string
       ? `color-mix(in oklab, #000000 24%, ${c.canvas})`
       : `color-mix(in oklab, ${c.wash} 84%, ${c.canvas})`,
     '--sph-shadow-panel': isDark
-      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 32px -12px rgba(0, 0, 0, 0.56), 0 2px 8px -2px rgba(0, 0, 0, 0.38)'
-      : `inset 0 1px 0 rgba(255, 255, 255, 0.92), -3px -3px 10px rgba(255, 255, 255, 0.65), 0 12px 30px -12px color-mix(in oklab, ${c.text} 11%, transparent), 0 2px 6px -1px color-mix(in oklab, ${c.text} 5.5%, transparent)`,
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 10px 26px -12px rgba(0, 0, 0, 0.46), 0 1px 5px -1px rgba(0, 0, 0, 0.3)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 8px 24px -14px color-mix(in oklab, ${c.text} 9%, transparent), 0 1px 4px -1px color-mix(in oklab, ${c.text} 4.5%, transparent)`,
     '--sph-shadow-card': isDark
-      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 8px 20px -8px rgba(0, 0, 0, 0.48), 0 1px 4px rgba(0, 0, 0, 0.32)'
-      : `inset 0 1px 0 rgba(255, 255, 255, 0.9), -2px -2px 8px rgba(255, 255, 255, 0.6), 0 7px 18px -8px color-mix(in oklab, ${c.text} 10%, transparent), 0 1px 3px color-mix(in oklab, ${c.text} 5%, transparent)`,
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 16px -8px rgba(0, 0, 0, 0.38), 0 1px 3px rgba(0, 0, 0, 0.24)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 4px 14px -8px color-mix(in oklab, ${c.text} 8%, transparent), 0 1px 2px color-mix(in oklab, ${c.text} 4%, transparent)`,
     '--sph-shadow-hover': isDark
-      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 36px -12px rgba(0, 0, 0, 0.64), 0 4px 12px -2px rgba(0, 0, 0, 0.42)'
-      : `inset 0 1px 0 rgba(255, 255, 255, 0.98), -4px -4px 12px rgba(255, 255, 255, 0.78), 0 16px 34px -12px color-mix(in oklab, ${c.text} 14%, transparent), 0 4px 10px -2px color-mix(in oklab, ${c.text} 6.5%, transparent)`,
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 14px 30px -12px rgba(0, 0, 0, 0.56), 0 3px 10px -2px rgba(0, 0, 0, 0.36)'
+      : `inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 12px 26px -12px color-mix(in oklab, ${c.text} 12%, transparent), 0 3px 8px -2px color-mix(in oklab, ${c.text} 5.5%, transparent)`,
     '--sph-shadow-inset': isDark
       ? 'inset 0 2px 6px rgba(0, 0, 0, 0.44), inset 0 -1px 0 rgba(255, 255, 255, 0.055)'
       : `inset 0 2px 5px color-mix(in oklab, ${c.text} 7.5%, transparent), inset 0 -1px 0 rgba(255, 255, 255, 0.82)`,

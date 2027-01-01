@@ -79,12 +79,18 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
       ) : dailyNote ? (
         <div
           data-testid="today-daily-note-card"
-          className="sph-panel p-5 sm:p-6 flex flex-col gap-4 flex-1 min-w-0"
+          className="sph-panel p-5 sm:p-6 flex flex-col gap-3 flex-1 min-w-0"
         >
           {/* Compact header bar: date badge + clickable title + read-only indicator */}
-          <div className="flex items-center justify-between gap-3 min-w-0">
+          <div
+            className="flex items-center justify-between gap-3 min-w-0 pb-3"
+            style={{ borderBottom: '1px solid var(--sph-hairline)' }}
+          >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="sph-well px-3 py-1.5 rounded-[12px] flex items-baseline gap-1 shrink-0 select-none">
+              <div
+                className="px-2.5 py-1 rounded-[10px] flex items-baseline gap-1 shrink-0 select-none"
+                style={{ backgroundColor: 'var(--sph-accent-soft)' }}
+              >
                 <span className="text-[11px] font-medium" style={{ color: 'var(--sph-accent)' }}>
                   {CN_MONTHS[monthIdx]}
                 </span>
@@ -116,9 +122,7 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
             <span
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] shrink-0 select-none"
               style={{
-                background: 'var(--sph-surface-well)',
-                border: '1px solid var(--sph-hairline)',
-                boxShadow: 'var(--sph-shadow-inset)',
+                background: 'var(--sph-wash)',
                 color: 'var(--sph-subtle)',
               }}
             >

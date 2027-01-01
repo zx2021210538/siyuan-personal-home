@@ -411,7 +411,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
     return (
       <section className="sph-notes-split">
         {/* Left Notebook Navigator Sidebar */}
-        <aside className="sph-panel p-4 flex flex-col gap-5">
+        <aside className="sph-sidebar p-4 flex flex-col gap-5">
           <div className="flex flex-col gap-1" role="tablist">
             <div className="text-[11px] font-medium px-2.5 pb-1" style={{ color: 'var(--sph-subtle)' }}>
               视图

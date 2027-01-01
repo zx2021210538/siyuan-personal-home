@@ -89,12 +89,14 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
     const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
     const leading = (firstDow - weekStartDay + 7) % 7;
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    const list: Array<{ date: string; day: number } | null> = [];
+    const list: Array<{ date: string; day: number; isWeekend: boolean } | null> = [];
     for (let i = 0; i < leading; i++) list.push(null);
     for (let d = 1; d <= daysInMonth; d++) {
+      const dow = new Date(Date.UTC(year, month - 1, d)).getUTCDay();
       const date = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      list.push({ date, day: d });
+      list.push({ date, day: d, isWeekend: dow === 0 || dow === 6 });
     }
+    while (list.length % 7 !== 0) list.push(null);
     return list;
   }, [year, month, weekStartDay]);
 
@@ -149,7 +151,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
   const rowCount = Math.max(4, Math.ceil(cells.length / 7));
 
   return (
-    <section className="sph-panel px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col gap-3">
+    <section className="flex flex-col gap-3.5">
       {/* Top Calendar Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-baseline gap-3">
@@ -208,13 +210,13 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
         </div>
       </div>
 
-      {/* 7-Column Full-Width Desktop Calendar Tray */}
-      <div className="sph-well p-2 sm:p-2.5 flex flex-col gap-1.5">
-        <div className="grid grid-cols-7 gap-2 text-center">
+      {/* Single-Layer Full-Width Desktop Calendar Sheet */}
+      <div className="sph-cal-sheet">
+        <div className="sph-cal-sheet-head text-center">
           {weekHeaders.map((w) => (
             <div
               key={w}
-              className="text-[11.5px] font-medium py-0.5 select-none"
+              className="text-[11.5px] font-medium py-2 select-none"
               style={{ color: 'var(--sph-subtle)' }}
             >
               {w}
@@ -228,7 +230,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
         >
           {cells.map((cell, idx) => {
             if (!cell) {
-              return <div key={`empty-${idx}`} className="min-h-0" />;
+              return <div key={`empty-${idx}`} className="sph-full-cal-cell-empty" />;
             }
             const info = daysMap[cell.date];
             const isToday = cell.date === todayStr;
@@ -258,7 +260,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                     setDetailDate(cell.date);
                   }
                 }}
-                className={`sph-full-cal-cell ${isToday ? 'sph-full-cal-cell-today' : ''}`}
+                className={`sph-full-cal-cell ${cell.isWeekend ? 'sph-full-cal-cell-weekend' : ''} ${isToday ? 'sph-full-cal-cell-today' : ''}`}
               >
                 {/* Top Row: Day number badge + Direct Diary Chip */}
                 <div className="flex items-center justify-between gap-1">

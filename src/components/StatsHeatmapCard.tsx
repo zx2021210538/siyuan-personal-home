@@ -103,9 +103,9 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
   return (
     <section className="flex flex-col gap-6">
       {!heatmapOnly && (
-        <div className="sph-stats-grid">
+        <div className="sph-stats-strip">
           {statItems.map((item) => (
-            <div key={item.label} className="sph-stat-card flex flex-col gap-2">
+            <div key={item.label} className="sph-stat-item flex flex-col gap-1.5">
               <div className="flex items-center gap-2">
                 <span
                   className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -179,8 +179,8 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
         </div>
 
         {showHeatmap && weeks.length > 0 && (
-          <div className="sph-panel p-5 sm:p-6 flex flex-col gap-3">
-            <div className="sph-well px-4 py-4 overflow-x-auto">
+          <div className="sph-panel p-5 sm:p-6 flex flex-col gap-3.5">
+            <div className="overflow-x-auto">
               <div className="min-w-[640px] flex flex-col gap-1.5">
                 <div
                   className="grid items-center pl-6 text-[10.5px] sph-num-font"
@@ -241,7 +241,13 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[11px] px-0.5" style={{ color: 'var(--sph-subtle)' }}>
+            <div
+              className="flex items-center justify-between text-[11px] px-0.5 pt-3"
+              style={{
+                color: 'var(--sph-subtle)',
+                borderTop: '1px solid var(--sph-hairline)',
+              }}
+            >
               <span>点击任意日期格可直达或创建当日日记</span>
               <div className="inline-flex items-center gap-1.5">
                 <span>少</span>

@@ -102,10 +102,8 @@ export const ReadOnlyProtyleView: React.FC<ReadOnlyProtyleViewProps> = ({
     return (
       <div
         data-testid="readonly-protyle-fallback"
-        className="rounded-xl px-4 py-3.5 text-[14px] leading-[1.85]"
+        className="px-1 py-1.5 text-[14px] leading-[1.85]"
         style={{
-          backgroundColor: 'var(--sph-card)',
-          border: '1px solid var(--sph-hairline)',
           color: 'var(--sph-muted)',
         }}
       >
