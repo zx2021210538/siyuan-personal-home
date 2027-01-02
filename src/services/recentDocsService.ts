@@ -5,6 +5,7 @@ import {
   parseSiYuanTimestamp,
   parseTags,
 } from '../domain/docPreview';
+import { normalizeNoteAssetUrl } from '../domain/galleryLogic';
 import type { DocPreviewItem, RecentReadRecord } from '../domain/types';
 import { escapeSqlLike, escapeSqlString, type SiYuanClient, type SiYuanNotebook } from './siyuanApi';
 
@@ -169,6 +170,11 @@ async function enrichDocPreviews(
 
   return rows.map((row) => {
     const titleImg = extractTitleImageUrl(row.ial);
+    const rawThumb = titleImg || assetImgByDoc.get(row.id) || null;
+    const normalizedThumb =
+      rawThumb && !/^https?:\/\//i.test(rawThumb) && !/^data:/i.test(rawThumb)
+        ? normalizeNoteAssetUrl(rawThumb)
+        : rawThumb;
     return {
       id: row.id,
       box: row.box,
@@ -177,7 +183,7 @@ async function enrichDocPreviews(
       title: row.content || '未命名文档',
       icon: extractDocIcon(row.ial),
       snippet: cleanSnippetMarkdown(snippetsByDoc.get(row.id) ?? [], 360),
-      thumbnailUrl: titleImg || assetImgByDoc.get(row.id) || null,
+      thumbnailUrl: normalizedThumb,
       tags: parseTags(row.tag, 3),
       updatedAtMs: parseSiYuanTimestamp(row.updated),
       readAtMs: readAtMap?.get(row.id),

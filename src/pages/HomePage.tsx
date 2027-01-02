@@ -6,17 +6,18 @@ import {
   Calendar,
   Check,
   CheckSquare,
-  ChevronDown,
   Compass,
   ExternalLink,
   Feather,
   FileText,
+  Image as ImageIcon,
   Palette,
   RefreshCw,
   Settings,
 } from 'lucide-react';
 import { DocPickerModal } from '../components/DocPickerModal';
 import { FullCalendarBoard } from '../components/FullCalendarBoard';
+import { GalleryPage } from '../components/gallery/GalleryPage';
 import { HabitIcon } from '../components/EmojiPickerButton';
 import { HabitCard, type CreateHabitDraft } from '../components/HabitCard';
 import { HabitDetailModal } from '../components/HabitDetailModal';
@@ -27,7 +28,12 @@ import { TaskCard } from '../components/TaskCard';
 import { ThemeStudioModal } from '../components/ThemeStudioModal';
 import { TodayDailyNoteCard } from '../components/TodayDailyNoteCard';
 import type { ProtyleMountFn } from '../components/ReadOnlyProtyleView';
-import { buildThemeCssVars, DEFAULT_THEME_ID, resolveActiveTheme } from '../domain/themes';
+import {
+  buildThemeCssVars,
+  DEFAULT_THEME_ID,
+  getContrastForeground,
+  resolveActiveTheme,
+} from '../domain/themes';
 import { getActiveTasks, moveItemOrder, sortTasksByPriority } from '../domain/taskLogic';
 import {
   DEFAULT_NOTE_CARD_PREFS,
@@ -89,14 +95,27 @@ const SUB_TABS: Array<{
 }> = [
   { key: 'overview', label: '总览', icon: Compass },
   { key: 'notes', label: '笔记', icon: BookOpen },
+  { key: 'gallery', label: '图库', icon: ImageIcon },
   { key: 'journal', label: '日记与日历', icon: Calendar },
   { key: 'plan', label: '计划与习惯', icon: CheckSquare },
 ];
 
 const PRIORITY_BADGE: Record<TaskPriority, { label: string; color: string; bg: string }> = {
-  high: { label: '高', color: '#e11d48', bg: 'rgba(225, 29, 72, 0.14)' },
-  medium: { label: '中', color: '#d97706', bg: 'rgba(217, 119, 6, 0.14)' },
-  low: { label: '低', color: '#64748b', bg: 'rgba(100, 116, 139, 0.14)' },
+  high: {
+    label: '高',
+    color: 'var(--sph-priority-high)',
+    bg: 'var(--sph-priority-high-bg)',
+  },
+  medium: {
+    label: '中',
+    color: 'var(--sph-priority-medium)',
+    bg: 'var(--sph-priority-medium-bg)',
+  },
+  low: {
+    label: '低',
+    color: 'var(--sph-priority-low)',
+    bg: 'var(--sph-priority-low-bg)',
+  },
 };
 
 function getLocalTodayStr(): string {
@@ -134,11 +153,17 @@ export const HomePage: React.FC<HomePageProps> = ({
   todayOverride,
   initialSubTab = 'overview',
 }) => {
-  const todayStr = todayOverride || getLocalTodayStr();
+  const [liveTodayStr, setLiveTodayStr] = useState<string>(() => getLocalTodayStr());
+  const todayStr = todayOverride || liveTodayStr;
   const currentYear = Number(todayStr.slice(0, 4));
   const currentMonth = Number(todayStr.slice(5, 7));
 
   const [activeSubTab, setActiveSubTab] = useState<HomeSubTab>(initialSubTab);
+  const [hasVisitedGallery, setHasVisitedGallery] = useState<boolean>(
+    initialSubTab === 'gallery',
+  );
+  const [taskViewMode, setTaskViewMode] = useState<'priority' | 'category'>('priority');
+  const [taskFilterCat, setTaskFilterCat] = useState<string>('all');
   const [editorFontFamily, setEditorFontFamily] = useState<string>(() =>
     getRuntimeEditorFontFamily(),
   );
@@ -153,6 +178,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     totalBlocks: 0,
     recent7DaysDocs: 0,
     yearDiaryDays: 0,
+    galleryMediaCount: 0,
   });
   const [heatmapYear, setHeatmapYear] = useState<number>(currentYear);
   const [heatmapData, setHeatmapData] = useState<{
@@ -194,7 +220,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [activeHabitId, setActiveHabitId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [themeStudioOpen, setThemeStudioOpen] = useState<boolean>(false);
-  const [dockExpanded, setDockExpanded] = useState<boolean>(false);
+  const [isNavScrolled, setIsNavScrolled] = useState<boolean>(false);
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
   const [previewTheme, setPreviewTheme] = useState<HomeThemePreset | null>(null);
   const [hiddenIdLabels, setHiddenIdLabels] = useState<Record<string, string>>({});
@@ -204,34 +230,56 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [protyleRefreshNonce, setProtyleRefreshNonce] = useState<number>(0);
+  const [galleryRefreshNonce, setGalleryRefreshNonce] = useState<number>(0);
 
   const recentReqIdRef = useRef(0);
   const diaryReqIdRef = useRef(0);
   const hasBootstrappedRef = useRef(false);
+  const lastTodayDocSigRef = useRef<string>('');
+  const notebooksRef = useRef<SiYuanNotebook[]>(notebooks);
+  notebooksRef.current = notebooks;
   const keywordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dockCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollStageRef = useRef<HTMLDivElement | null>(null);
   const inFlightDailyDatesRef = useRef<Set<string>>(new Set());
+  const latestQueryRef = useRef({
+    todayStr,
+    heatmapYear,
+    calYear,
+    calMonth,
+    recentNotebookId,
+    recentKeyword,
+  });
+  latestQueryRef.current = {
+    todayStr,
+    heatmapYear,
+    calYear,
+    calMonth,
+    recentNotebookId,
+    recentKeyword,
+  };
+
+  useEffect(() => {
+    if (activeSubTab === 'gallery') {
+      setHasVisitedGallery(true);
+    }
+  }, [activeSubTab]);
+
+  useEffect(() => {
+    if (scrollStageRef.current) {
+      scrollStageRef.current.scrollTop = 0;
+    }
+    setIsNavScrolled(false);
+  }, [activeSubTab]);
 
   useEffect(() => {
     return () => {
       if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
-      if (dockCloseTimerRef.current) clearTimeout(dockCloseTimerRef.current);
     };
   }, []);
 
-  const openNavDock = useCallback(() => {
-    if (dockCloseTimerRef.current) {
-      clearTimeout(dockCloseTimerRef.current);
-      dockCloseTimerRef.current = null;
-    }
-    setDockExpanded(true);
-  }, []);
-
-  const scheduleCloseNavDock = useCallback(() => {
-    if (dockCloseTimerRef.current) clearTimeout(dockCloseTimerRef.current);
-    dockCloseTimerRef.current = setTimeout(() => {
-      setDockExpanded(false);
-    }, 200);
+  const handleStageScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const scrolled = e.currentTarget.scrollTop > 8;
+    setIsNavScrolled((prev) => (prev === scrolled ? prev : scrolled));
   }, []);
 
   const reportError = useCallback((err: unknown, fallback: string) => {
@@ -313,28 +361,32 @@ export const HomePage: React.FC<HomePageProps> = ({
       cYear: number,
       cMonth: number,
       showTodoBadge: boolean,
-    ) => {
+      nbsOverride?: SiYuanNotebook[],
+      targetTodayStr?: string,
+    ): Promise<DocPreviewItem | null> => {
       const reqId = ++diaryReqIdRef.current;
+      const effectiveToday = targetTodayStr || latestQueryRef.current.todayStr;
       setTodayLoading(true);
       try {
         const [ovStats, hm, calMap, todayDoc] = await Promise.all([
-          fetchOverviewStats(api, nbId, todayStr),
+          fetchOverviewStats(api, nbId, effectiveToday, nbsOverride ?? notebooksRef.current),
           fetchYearHeatmap(api, hYear, nbId),
           fetchMonthCalendarDays(api, nbId, cYear, cMonth, showTodoBadge),
-          fetchTodayDailyNote(api, nbId, todayStr, nbName),
+          fetchTodayDailyNote(api, nbId, effectiveToday, nbName),
         ]);
-        if (reqId !== diaryReqIdRef.current) return;
+        if (reqId !== diaryReqIdRef.current) return null;
         setStats(ovStats);
         setHeatmapData(hm);
         setCalendarDays(calMap);
         setTodayDailyNote(todayDoc);
+        return todayDoc;
       } finally {
         if (reqId === diaryReqIdRef.current) {
           setTodayLoading(false);
         }
       }
     },
-    [api, todayStr],
+    [api],
   );
 
   const loadRecentDocs = useCallback(
@@ -384,91 +436,125 @@ export const HomePage: React.FC<HomePageProps> = ({
     [api, storage],
   );
 
-  const bootstrapAll = useCallback(async () => {
-    setRefreshing(true);
-    setErrorBanner(null);
-    try {
-      const [{ loadedSettings, loadedReads }, nbs, localStore, resolvedFont] = await Promise.all([
-        loadStoredData(),
-        api.lsNotebooks(),
-        api.getLocalStorage(),
-        api.getEditorFontFamily
-          ? api.getEditorFontFamily().catch(() => getRuntimeEditorFontFamily())
-          : Promise.resolve(getRuntimeEditorFontFamily()),
-      ]);
-      if (resolvedFont) {
-        setEditorFontFamily(resolvedFont);
-      }
-      setNotebooks(nbs);
-      const localDailyNoteId =
-        typeof localStore['local-dailynoteid'] === 'string'
-          ? localStore['local-dailynoteid']
-          : undefined;
-      const resolvedNbId = resolveActiveDiaryNotebook(
-        nbs,
-        localDailyNoteId,
-        loadedSettings.diaryNotebookId,
-      );
-      setActiveDiaryNotebookId(resolvedNbId);
-      const resolvedNbName = nbs.find((n) => n.id === resolvedNbId)?.name ?? '';
-
-      await Promise.all([
-        loadDiaryAndStats(
-          resolvedNbId,
-          resolvedNbName,
-          heatmapYear,
-          calYear,
-          calMonth,
-          loadedSettings.showDiaryTodoBadge,
-        ),
-        loadRecentDocs(
-          loadedSettings.recentTab,
+  const bootstrapAll = useCallback(
+    async (isManual = false, todayStrOverride?: string) => {
+      setRefreshing(true);
+      setErrorBanner(null);
+      try {
+        const q = latestQueryRef.current;
+        const effectiveToday = todayStrOverride || q.todayStr;
+        const [{ loadedSettings, loadedReads }, nbs, localStore, resolvedFont] = await Promise.all([
+          loadStoredData(),
+          api.lsNotebooks(),
+          api.getLocalStorage(),
+          api.getEditorFontFamily
+            ? api.getEditorFontFamily().catch(() => getRuntimeEditorFontFamily())
+            : Promise.resolve(getRuntimeEditorFontFamily()),
+        ]);
+        if (resolvedFont) {
+          setEditorFontFamily(resolvedFont);
+        }
+        setNotebooks(nbs);
+        const localDailyNoteId =
+          typeof localStore['local-dailynoteid'] === 'string'
+            ? localStore['local-dailynoteid']
+            : undefined;
+        const resolvedNbId = resolveActiveDiaryNotebook(
           nbs,
-          loadedReads,
-          loadedSettings.hideDailyNotesInRecent,
-          loadedSettings.hiddenRecentNotebookIds ?? [],
-          loadedSettings.hiddenRecentIds ?? [],
-          recentNotebookId,
-          recentKeyword,
-          0,
-          false,
-        ),
-        resolveHiddenIdLabels(api, nbs, loadedSettings.hiddenRecentIds ?? []).then(setHiddenIdLabels),
-      ]);
-      if (hasBootstrappedRef.current) {
-        setProtyleRefreshNonce((n) => n + 1);
-      } else {
-        hasBootstrappedRef.current = true;
+          localDailyNoteId,
+          loadedSettings.diaryNotebookId,
+        );
+        setActiveDiaryNotebookId(resolvedNbId);
+        const resolvedNbName = nbs.find((n) => n.id === resolvedNbId)?.name ?? '';
+
+        const [todayDoc] = await Promise.all([
+          loadDiaryAndStats(
+            resolvedNbId,
+            resolvedNbName,
+            q.heatmapYear,
+            q.calYear,
+            q.calMonth,
+            loadedSettings.showDiaryTodoBadge,
+            nbs,
+            effectiveToday,
+          ),
+          loadRecentDocs(
+            loadedSettings.recentTab,
+            nbs,
+            loadedReads,
+            loadedSettings.hideDailyNotesInRecent,
+            loadedSettings.hiddenRecentNotebookIds ?? [],
+            loadedSettings.hiddenRecentIds ?? [],
+            q.recentNotebookId,
+            q.recentKeyword,
+            0,
+            false,
+          ),
+          resolveHiddenIdLabels(api, nbs, loadedSettings.hiddenRecentIds ?? []).then(setHiddenIdLabels),
+        ]);
+        const nextSig = `${todayDoc?.id ?? ''}:${todayDoc?.updatedAtMs ?? 0}`;
+        if (hasBootstrappedRef.current) {
+          setGalleryRefreshNonce((n) => n + 1);
+          if (isManual || nextSig !== lastTodayDocSigRef.current) {
+            setProtyleRefreshNonce((n) => n + 1);
+          }
+        } else {
+          hasBootstrappedRef.current = true;
+        }
+        lastTodayDocSigRef.current = nextSig;
+      } catch (err) {
+        reportError(err, '加载个人主页数据时发生错误');
+      } finally {
+        setRefreshing(false);
       }
-    } catch (err) {
-      reportError(err, '加载个人主页数据时发生错误');
-    } finally {
-      setRefreshing(false);
-    }
-  }, [
-    api,
-    calMonth,
-    calYear,
-    heatmapYear,
-    loadDiaryAndStats,
-    loadRecentDocs,
-    loadStoredData,
-    recentKeyword,
-    recentNotebookId,
-    reportError,
-  ]);
+    },
+    [api, loadDiaryAndStats, loadRecentDocs, loadStoredData, reportError],
+  );
 
   useEffect(() => {
-    void bootstrapAll();
+    void bootstrapAll(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (!subscribeSyncRefresh) return;
     return subscribeSyncRefresh(() => {
-      void bootstrapAll();
+      void bootstrapAll(false);
     });
   }, [subscribeSyncRefresh, bootstrapAll]);
+
+  // Cross-midnight auto-refresh for long-running desktop sessions
+  useEffect(() => {
+    if (todayOverride) return;
+    const checkDateRollover = () => {
+      const next = getLocalTodayStr();
+      if (next !== latestQueryRef.current.todayStr) {
+        setLiveTodayStr(next);
+        void bootstrapAll(false, next);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkDateRollover();
+      }
+    };
+    const now = new Date();
+    const nextMidnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      0,
+      0,
+      2,
+    );
+    const delayMs = Math.max(5_000, nextMidnight.getTime() - now.getTime());
+    const timer = setTimeout(checkDateRollover, delayMs);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [todayOverride, liveTodayStr, bootstrapAll]);
 
   const handlePatchSettings = async (patch: Partial<PluginSettings>) => {
     await safeRun(async () => {
@@ -904,6 +990,10 @@ export const HomePage: React.FC<HomePageProps> = ({
     await handleUpdateTask(taskId, { deleted: true });
   };
 
+  const handleRestoreTask = async (taskId: string) => {
+    await handleUpdateTask(taskId, { deleted: false });
+  };
+
   const handleClearCompletedTasks = async (categoryId = 'all') => {
     await safeRun(async () => {
       const now = Date.now();
@@ -943,7 +1033,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const handleImportJson = async (raw: unknown) => {
     await storage.importAllData(raw);
-    await bootstrapAll();
+    await bootstrapAll(true);
   };
 
   const nonDeletedHabitsSorted = useMemo(
@@ -1066,108 +1156,74 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* Multi-orb Aurora Mesh Gradient Backdrop */}
       <div className="sph-aurora-backdrop" aria-hidden="true" />
 
-      {/* Top-Center Auto-Collapsing Floating Glass Capsule */}
-      <nav className="sph-nav-bar" aria-label="顶部悬浮导航">
-        <div
-          className="sph-nav-tabs"
-          data-expanded={dockExpanded ? 'true' : 'false'}
-          onMouseEnter={openNavDock}
-          onMouseLeave={scheduleCloseNavDock}
-          onFocus={(e) => {
-            try {
-              if (e.target.matches(':focus-visible')) openNavDock();
-            } catch {
-              openNavDock();
-            }
-          }}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-              setDockExpanded(false);
-            }
-          }}
-        >
-          <div className="sph-nav-tablist" role="tablist" aria-label="个人主页功能页签">
-            {SUB_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isSelected = activeSubTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={(e) => {
-                    if (!dockExpanded && isSelected) {
-                      openNavDock();
-                      return;
-                    }
-                    setActiveSubTab(tab.key);
-                    if (e.detail > 0) {
-                      e.currentTarget.blur();
-                      setDockExpanded(false);
-                    }
-                  }}
-                  className="sph-nav-tab"
-                >
-                  <Icon size={14} strokeWidth={1.75} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="sph-dock-chevron" aria-hidden="true">
-            <ChevronDown size={13} strokeWidth={2} />
-          </span>
-
-          <span className="sph-dock-divider" aria-hidden="true" />
-
-          <div className="sph-dock-utils">
-            <button
-              type="button"
-              className="sph-btn-ghost !px-2.5 !py-1.5 text-xs whitespace-nowrap"
-              aria-label="打开主题配色"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setDockExpanded(false);
-                setThemeStudioOpen(true);
-              }}
-            >
-              <Palette size={13} strokeWidth={1.75} />
-              <span className="hidden sm:inline">主题</span>
-            </button>
-            <button
-              type="button"
-              className="sph-btn-ghost !px-2.5 !py-1.5 text-xs whitespace-nowrap"
-              aria-label="刷新主页"
-              disabled={refreshing}
-              onClick={(e) => {
-                if (e.detail > 0) e.currentTarget.blur();
-                void bootstrapAll();
-              }}
-            >
-              <RefreshCw size={13} strokeWidth={1.75} className={refreshing ? 'animate-spin' : ''} />
-              <span className="hidden sm:inline">刷新</span>
-            </button>
-            <button
-              type="button"
-              className="sph-btn-ghost !px-2.5 !py-1.5 text-xs whitespace-nowrap"
-              aria-label="打开设置"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setDockExpanded(false);
-                setSettingsOpen(true);
-              }}
-            >
-              <Settings size={13} strokeWidth={1.75} />
-              <span className="hidden sm:inline">设置</span>
-            </button>
-          </div>
-        </div>
-      </nav>
-
       {/* Primary Scrollable Viewport Stage */}
-      <div className={`sph-scroll-stage ${activeSubTab === 'journal' ? 'sph-scroll-stage-fit' : ''}`}>
+      <div
+        ref={scrollStageRef}
+        onScroll={handleStageScroll}
+        className={`sph-scroll-stage ${activeSubTab === 'journal' ? 'sph-scroll-stage-fit' : ''}`}
+      >
+        {/* Left-Aligned Frameless Editorial Header Bar (sticks with frosted glass on scroll) */}
+        <nav
+          className="sph-nav-bar"
+          data-scrolled={isNavScrolled ? 'true' : 'false'}
+          aria-label="主导航"
+        >
+          <div className="sph-shell sph-nav-inner">
+            <div className="sph-nav-tabs">
+              <div className="sph-nav-tablist" role="tablist" aria-label="个人主页功能页签">
+                {SUB_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const isSelected = activeSubTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={() => setActiveSubTab(tab.key)}
+                      className="sph-nav-tab"
+                    >
+                      <Icon size={14} strokeWidth={1.75} />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="sph-nav-actions" role="group" aria-label="主页工具">
+              <button
+                type="button"
+                className="sph-nav-icon-btn"
+                aria-label="打开主题配色"
+                title="主题配色"
+                onClick={() => setThemeStudioOpen(true)}
+              >
+                <Palette size={15} strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                className="sph-nav-icon-btn"
+                aria-label="刷新主页"
+                title="刷新主页"
+                disabled={refreshing}
+                onClick={() => void bootstrapAll(true)}
+              >
+                <RefreshCw size={15} strokeWidth={1.75} className={refreshing ? 'animate-spin' : ''} />
+              </button>
+              <button
+                type="button"
+                className="sph-nav-icon-btn"
+                aria-label="打开设置"
+                title="插件设置"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Settings size={15} strokeWidth={1.75} />
+              </button>
+            </div>
+          </div>
+        </nav>
+
         <main
           className={`sph-shell sph-main-container sph-main-stage ${
             activeSubTab === 'journal' ? 'sph-main-stage-fit gap-3' : 'gap-6'
@@ -1177,22 +1233,16 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div
               className="rounded-full px-5 py-2.5 text-xs flex items-center justify-between gap-2"
               style={{
-                backgroundColor:
-                  effectiveTheme.mode === 'dark'
-                    ? 'rgba(244, 63, 94, 0.16)'
-                    : 'rgba(190, 18, 60, 0.08)',
-                border:
-                  effectiveTheme.mode === 'dark'
-                    ? '1px solid rgba(251, 113, 133, 0.35)'
-                    : '1px solid rgba(190, 18, 60, 0.22)',
-                color: effectiveTheme.mode === 'dark' ? '#fda4af' : '#be123c',
+                backgroundColor: 'color-mix(in oklab, var(--sph-danger) 12%, transparent)',
+                border: '1px solid color-mix(in oklab, var(--sph-danger) 30%, transparent)',
+                color: 'var(--sph-danger)',
               }}
             >
               <span>{errorBanner}</span>
               <button
                 type="button"
                 className="text-xs font-medium"
-                style={{ color: effectiveTheme.mode === 'dark' ? '#fda4af' : '#be123c' }}
+                style={{ color: 'var(--sph-danger)' }}
                 onClick={() => setErrorBanner(null)}
               >
                 关闭
@@ -1227,9 +1277,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                       <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>篇</span>
                     </button>
 
-                    <div
-                      title={`累计 ${stats.totalWords.toLocaleString()} 字 · 共 ${stats.totalBlocks.toLocaleString()} 块`}
-                      className="sph-stat-badge"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = rootEl?.querySelector('#sph-writing-footprint');
+                        target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+                      }}
+                      title={`累计 ${stats.totalWords.toLocaleString()} 字 · 共 ${stats.totalBlocks.toLocaleString()} 块 · 点击定位写作足迹`}
+                      className="sph-stat-badge sph-stat-badge-interactive"
                     >
                       <Feather size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--sph-accent)', opacity: 0.9 }} />
                       <span style={{ color: 'var(--sph-muted)' }}>字数</span>
@@ -1237,7 +1292,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {formatCompactWords(stats.totalWords)}
                       </span>
                       <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>字</span>
-                    </div>
+                    </button>
 
                     <button
                       type="button"
@@ -1251,6 +1306,20 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {String(stats.recent7DaysDocs)}
                       </span>
                       <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>篇</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('gallery')}
+                      title="图库媒体总数（相册 + 笔记图片） · 点击进入图库"
+                      className="sph-stat-badge sph-stat-badge-interactive"
+                    >
+                      <ImageIcon size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--sph-accent)', opacity: 0.9 }} />
+                      <span style={{ color: 'var(--sph-muted)' }}>图库</span>
+                      <span className="sph-num-font text-[13px] font-bold" style={{ color: 'var(--sph-text)' }}>
+                        {String(stats.galleryMediaCount ?? 0)}
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>项</span>
                     </button>
 
                     <button
@@ -1277,6 +1346,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       todayStr={todayStr}
                       dailyNote={todayDailyNote}
                       loading={todayLoading}
+                      hasActiveNotebook={Boolean(activeDiaryNotebookId)}
                       mountProtyle={mountProtyle}
                       refreshNonce={protyleRefreshNonce}
                       onOpenDoc={openDoc}
@@ -1343,7 +1413,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                                   done
                                     ? {
                                         background: h.color,
-                                        color: '#ffffff',
+                                        color: getContrastForeground(h.color),
                                         borderColor: 'transparent',
                                         boxShadow: `0 8px 20px -6px color-mix(in oklab, ${h.color} 55%, transparent)`,
                                       }
@@ -1436,75 +1506,84 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               {/* Bento Row 2: Full-Width Writing Footprint Glass Bento */}
-              <StatsHeatmapCard
-                stats={stats}
-                heatmap={heatmapData.days}
-                totalBlocksInYear={heatmapData.totalBlocks}
-                activeDaysInYear={heatmapData.activeDays}
-                year={heatmapYear}
-                showHeatmap={settings.showHeatmap}
-                weekStartDay={settings.weekStartDay}
-                hideStats
-                onChangeYear={(y) => void handleChangeHeatmapYear(y)}
-                onToggleHeatmap={() => void handlePatchSettings({ showHeatmap: !settings.showHeatmap })}
-                onClickDate={(d) => void handleClickDiaryDate(d)}
-              />
+              <div id="sph-writing-footprint">
+                <StatsHeatmapCard
+                  stats={stats}
+                  heatmap={heatmapData.days}
+                  totalBlocksInYear={heatmapData.totalBlocks}
+                  activeDaysInYear={heatmapData.activeDays}
+                  year={heatmapYear}
+                  showHeatmap={settings.showHeatmap}
+                  weekStartDay={settings.weekStartDay}
+                  hideStats
+                  onChangeYear={(y) => void handleChangeHeatmapYear(y)}
+                  onToggleHeatmap={() => void handlePatchSettings({ showHeatmap: !settings.showHeatmap })}
+                  onClickDate={(d) => void handleClickDiaryDate(d)}
+                />
+              </div>
             </>
           )}
 
           {/* TAB 2: NOTES (Glass Notebook Navigator Studio) */}
           {activeSubTab === 'notes' && (
-            <div className="flex flex-col gap-5">
-              <header className="flex flex-wrap items-end justify-between gap-4">
-                <div className="flex flex-col gap-1">
-                  <span className="sph-editorial-eyebrow">KNOWLEDGE ARCHIVE</span>
-                  <div className="flex flex-wrap items-baseline gap-3">
-                    <h1 className="sph-editorial-title">笔记</h1>
-                    <span className="text-xs" style={{ color: 'var(--sph-muted)' }}>
-                      {recentTab === 'modified' ? '最近改过' : '最近读过'}
-                    </span>
-                  </div>
-                </div>
-              </header>
+            <RecentDocsCard
+              navigatorMode
+              viewMode={settings.recentViewMode ?? 'list'}
+              onChangeViewMode={(mode) => void handlePatchSettings({ recentViewMode: mode })}
+              displayPrefs={noteCardPrefs}
+              onChangeDisplayPrefs={handleChangeNoteCardPrefs}
+              activeTab={recentTab}
+              onChangeTab={(tab) => void handleChangeRecentTab(tab)}
+              items={recentItems}
+              hasMore={recentHasMore}
+              loading={recentLoading}
+              hideDailyNotes={settings.hideDailyNotesInRecent}
+              onToggleHideDailyNotes={() => void handleToggleHideDailyNotes()}
+              hiddenNotebookIds={settings.hiddenRecentNotebookIds ?? []}
+              hiddenIds={settings.hiddenRecentIds ?? []}
+              hiddenIdsCount={(settings.hiddenRecentIds ?? []).length}
+              onToggleHiddenNotebook={(nbId) => void handleToggleHiddenNotebook(nbId)}
+              onOpenHiddenIdsSettings={() => setSettingsOpen(true)}
+              diaryNotebookId={activeDiaryNotebookId}
+              notebookId={recentNotebookId}
+              notebooks={notebooks}
+              onChangeNotebook={(nbId) => void handleChangeRecentNotebook(nbId)}
+              keyword={recentKeyword}
+              onChangeKeyword={(kw) => handleChangeRecentKeyword(kw)}
+              onLoadMore={() =>
+                void loadRecentDocs(
+                  recentTab,
+                  notebooks,
+                  recentReadsStore,
+                  settings.hideDailyNotesInRecent,
+                  settings.hiddenRecentNotebookIds ?? [],
+                  settings.hiddenRecentIds ?? [],
+                  recentNotebookId,
+                  recentKeyword,
+                  recentOffset + PAGE_SIZE,
+                  true,
+                )
+              }
+              onOpenDoc={openDoc}
+            />
+          )}
 
-              <RecentDocsCard
-                navigatorMode
-                viewMode={settings.recentViewMode ?? 'list'}
-                onChangeViewMode={(mode) => void handlePatchSettings({ recentViewMode: mode })}
-                displayPrefs={noteCardPrefs}
-                onChangeDisplayPrefs={handleChangeNoteCardPrefs}
-                activeTab={recentTab}
-                onChangeTab={(tab) => void handleChangeRecentTab(tab)}
-                items={recentItems}
-                hasMore={recentHasMore}
-                loading={recentLoading}
-                hideDailyNotes={settings.hideDailyNotesInRecent}
-                onToggleHideDailyNotes={() => void handleToggleHideDailyNotes()}
-                hiddenNotebookIds={settings.hiddenRecentNotebookIds ?? []}
-                hiddenIdsCount={(settings.hiddenRecentIds ?? []).length}
-                onToggleHiddenNotebook={(nbId) => void handleToggleHiddenNotebook(nbId)}
-                onOpenHiddenIdsSettings={() => setSettingsOpen(true)}
-                diaryNotebookId={activeDiaryNotebookId}
-                notebookId={recentNotebookId}
+          {/* TAB 2.5: GALLERY (Dual-Source Aurora Glassmorphism Gallery — kept alive once visited) */}
+          {hasVisitedGallery && (
+            <div className={activeSubTab === 'gallery' ? '' : 'hidden'}>
+              <GalleryPage
+                api={api}
+                storage={storage}
                 notebooks={notebooks}
-                onChangeNotebook={(nbId) => void handleChangeRecentNotebook(nbId)}
-                keyword={recentKeyword}
-                onChangeKeyword={(kw) => handleChangeRecentKeyword(kw)}
-                onLoadMore={() =>
-                  void loadRecentDocs(
-                    recentTab,
-                    notebooks,
-                    recentReadsStore,
-                    settings.hideDailyNotesInRecent,
-                    settings.hiddenRecentNotebookIds ?? [],
-                    settings.hiddenRecentIds ?? [],
-                    recentNotebookId,
-                    recentKeyword,
-                    recentOffset + PAGE_SIZE,
-                    true,
+                openDoc={openDoc}
+                portalContainer={rootEl}
+                refreshNonce={galleryRefreshNonce}
+                isActive={activeSubTab === 'gallery'}
+                onTotalCountChange={(cnt) =>
+                  setStats((curr) =>
+                    curr.galleryMediaCount === cnt ? curr : { ...curr, galleryMediaCount: cnt },
                   )
                 }
-                onOpenDoc={openDoc}
               />
             </div>
           )}
@@ -1541,45 +1620,36 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           {/* TAB 4: PLAN & HABITS */}
           {activeSubTab === 'plan' && (
-            <div className="flex flex-col gap-5">
-              <header className="flex flex-wrap items-end justify-between gap-4">
-                <div className="flex flex-col gap-1">
-                  <span className="sph-editorial-eyebrow">DAILY RHYTHM &amp; PLAN</span>
-                  <div className="flex flex-wrap items-baseline gap-3">
-                    <h1 className="sph-editorial-title">计划与习惯</h1>
-                    <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
-                      今日习惯 {doneHabitsOverviewCount}/{visibleHabitsSorted.length} · 待办 {getActiveTasks(tasksStore.tasks).length} 项
-                    </span>
-                  </div>
-                </div>
-              </header>
+            <div className="sph-plan-split">
+              <HabitCard
+                habits={habitsStore.habits}
+                checkins={habitsStore.checkins}
+                todayStr={todayStr}
+                weekStartDay={settings.weekStartDay}
+                onToggleToday={(id) => void handleToggleHabitToday(id)}
+                onUpdateTodayDuration={(id, mins) => void handleUpdateHabitTodayDuration(id, mins)}
+                onOpenDetail={(id) => setActiveHabitId(id)}
+                onCreateHabit={(draft) => void handleCreateHabit(draft)}
+                onRestoreHabit={(id) => void handleRestoreHabit(id)}
+              />
 
-              <div className="sph-plan-split">
-                <HabitCard
-                  habits={habitsStore.habits}
-                  checkins={habitsStore.checkins}
-                  todayStr={todayStr}
-                  weekStartDay={settings.weekStartDay}
-                  onToggleToday={(id) => void handleToggleHabitToday(id)}
-                  onUpdateTodayDuration={(id, mins) => void handleUpdateHabitTodayDuration(id, mins)}
-                  onOpenDetail={(id) => setActiveHabitId(id)}
-                  onCreateHabit={(draft) => void handleCreateHabit(draft)}
-                  onRestoreHabit={(id) => void handleRestoreHabit(id)}
-                />
-
-                <TaskCard
-                  tasks={tasksStore.tasks}
-                  categories={tasksStore.categories}
-                  onCreateTask={(title, pr, cat) => void handleCreateTask(title, pr, cat)}
-                  onToggleComplete={(id) => void handleToggleTaskComplete(id)}
-                  onUpdateTask={(id, patch) => void handleUpdateTask(id, patch)}
-                  onDeleteTask={(id) => void handleDeleteTask(id)}
-                  onClearCompleted={(catId) => void handleClearCompletedTasks(catId)}
-                  onSaveCategories={(cats) => void handleSaveCategories(cats)}
-                  onPickDoc={(id) => setDocPickerTarget({ kind: 'task', id })}
-                  onOpenDoc={openDoc}
-                />
-              </div>
+              <TaskCard
+                tasks={tasksStore.tasks}
+                categories={tasksStore.categories}
+                viewMode={taskViewMode}
+                onChangeViewMode={setTaskViewMode}
+                filterCat={taskFilterCat}
+                onChangeFilterCat={setTaskFilterCat}
+                onCreateTask={(title, pr, cat) => void handleCreateTask(title, pr, cat)}
+                onToggleComplete={(id) => void handleToggleTaskComplete(id)}
+                onUpdateTask={(id, patch) => void handleUpdateTask(id, patch)}
+                onDeleteTask={(id) => void handleDeleteTask(id)}
+                onRestoreTask={(id) => void handleRestoreTask(id)}
+                onClearCompleted={(catId) => void handleClearCompletedTasks(catId)}
+                onSaveCategories={(cats) => void handleSaveCategories(cats)}
+                onPickDoc={(id) => setDocPickerTarget({ kind: 'task', id })}
+                onOpenDoc={openDoc}
+              />
             </div>
           )}
         </main>

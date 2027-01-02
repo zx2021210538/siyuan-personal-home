@@ -1,7 +1,9 @@
+import type { GalleryMetaStore } from './galleryTypes';
+
 export type WeekStartDay = 0 | 1; // 0 = Sunday, 1 = Monday
 export type TopBarPosition = 'left' | 'right';
 export type RecentTabKey = 'modified' | 'read';
-export type HomeSubTab = 'overview' | 'notes' | 'journal' | 'plan';
+export type HomeSubTab = 'overview' | 'notes' | 'gallery' | 'journal' | 'plan';
 export type HomeThemeMode = 'light' | 'dark';
 
 export interface HomeThemeColors {
@@ -200,6 +202,7 @@ export interface OverviewStats {
   totalBlocks: number;
   recent7DaysDocs: number;
   yearDiaryDays: number;
+  galleryMediaCount?: number;
 }
 
 export interface HeatmapDay {
@@ -224,4 +227,5 @@ export interface BackupBundle {
   tasks: TasksStore;
   habits: HabitsStore;
   recentReads: RecentReadsStore;
+  galleryMeta?: GalleryMetaStore;
 }

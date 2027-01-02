@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArrowDown,
@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { computeHabitStats, formatDurationMinutes } from '../domain/habitStats';
+import { getContrastForeground } from '../domain/themes';
+import { isActiveVisibleTab } from './domVisibility';
 import { EmojiPickerButton, HabitIcon } from './EmojiPickerButton';
 import type {
   HabitCheckin,
@@ -62,6 +64,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   onPickDoc,
   onOpenDoc,
 }) => {
+  const modalRef = useRef<HTMLDivElement | null>(null);
   const [viewYear, setViewYear] = useState(Number(todayStr.slice(0, 4)));
   const [viewMonth, setViewMonth] = useState(Number(todayStr.slice(5, 7)));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -72,10 +75,10 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   const [icon, setIcon] = useState(habit.icon);
   const [color, setColor] = useState(habit.color);
   const [frequencyType, setFrequencyType] = useState<HabitFrequencyType>(habit.frequencyType);
-  const [weeklyTarget, setWeeklyTarget] = useState(habit.weeklyTarget);
+  const [weeklyTargetDraft, setWeeklyTargetDraft] = useState(String(habit.weeklyTarget));
   const [trackDuration, setTrackDuration] = useState(habit.trackDuration);
-  const [defaultDurationMinutes, setDefaultDurationMinutes] = useState(
-    habit.defaultDurationMinutes ?? 30,
+  const [defaultDurationDraft, setDefaultDurationDraft] = useState(
+    String(habit.defaultDurationMinutes ?? 30),
   );
 
   useEffect(() => {
@@ -88,15 +91,18 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
     setIcon(habit.icon);
     setColor(habit.color);
     setFrequencyType(habit.frequencyType);
-    setWeeklyTarget(habit.weeklyTarget);
+    setWeeklyTargetDraft(String(habit.weeklyTarget));
     setTrackDuration(habit.trackDuration);
-    setDefaultDurationMinutes(habit.defaultDurationMinutes ?? 30);
+    setDefaultDurationDraft(String(habit.defaultDurationMinutes ?? 30));
   }, [habit, editing]);
 
   useEffect(() => {
     if (disableEscape) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && isActiveVisibleTab(modalRef.current)) {
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -155,14 +161,16 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
+    const parsedWeekly = Math.max(1, Math.min(6, Math.round(Number(weeklyTargetDraft) || 3)));
+    const parsedDur = Math.max(1, Math.min(600, Math.round(Number(defaultDurationDraft) || 30)));
     onUpdateHabit(habit.id, {
       name: trimmed,
       icon: icon.trim() || '✨',
       color,
       frequencyType,
-      weeklyTarget: frequencyType === 'daily' ? 7 : Math.max(1, Math.min(6, weeklyTarget)),
+      weeklyTarget: frequencyType === 'daily' ? 7 : parsedWeekly,
       trackDuration,
-      defaultDurationMinutes: trackDuration ? Math.max(1, defaultDurationMinutes || 30) : undefined,
+      defaultDurationMinutes: trackDuration ? parsedDur : undefined,
     });
     setEditing(false);
   };
@@ -176,10 +184,16 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
     <div
       className="sph-backdrop fixed inset-0 z-[1000] flex items-center justify-center p-4"
       onClick={onClose}
+      style={{ overscrollBehavior: 'contain' }}
     >
       <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${habit.name} 习惯详情`}
         className="sph-modal w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
+        style={{ overscrollBehavior: 'contain' }}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -216,8 +230,8 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
             >
               {editing ? '完成编辑' : '编辑'}
             </button>
-            <button type="button" className="sph-btn !p-1.5" aria-label="关闭" onClick={onClose}>
-              <X size={14} />
+            <button type="button" className="sph-btn-ghost !p-1.5" aria-label="关闭" onClick={onClose}>
+              <X size={15} />
             </button>
           </div>
         </div>
@@ -272,7 +286,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <select
-                className="sph-input !py-1 !text-xs"
+                className="sph-select !py-1 !text-xs"
                 value={frequencyType}
                 onChange={(e) => setFrequencyType(e.target.value as HabitFrequencyType)}
               >
@@ -286,19 +300,28 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                     type="number"
                     min={1}
                     max={6}
-                    value={weeklyTarget}
-                    onChange={(e) => setWeeklyTarget(Number(e.target.value))}
+                    value={weeklyTargetDraft}
+                    onChange={(e) => setWeeklyTargetDraft(e.target.value)}
+                    onBlur={() => {
+                      const n = Math.max(1, Math.min(6, Math.round(Number(weeklyTargetDraft) || 3)));
+                      setWeeklyTargetDraft(String(n));
+                    }}
                     className="sph-input w-14 !py-1 !text-xs text-center"
                   />
                   <span>次</span>
                 </label>
               )}
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={trackDuration}
-                  onChange={(e) => setTrackDuration(e.target.checked)}
-                />
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <span className="sph-switch">
+                  <input
+                    type="checkbox"
+                    checked={trackDuration}
+                    onChange={(e) => setTrackDuration(e.target.checked)}
+                  />
+                  <span className="sph-switch-track">
+                    <span className="sph-switch-thumb" />
+                  </span>
+                </span>
                 <span>记录耗时</span>
               </label>
               {trackDuration && (
@@ -308,8 +331,12 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                     type="number"
                     min={1}
                     max={600}
-                    value={defaultDurationMinutes}
-                    onChange={(e) => setDefaultDurationMinutes(Number(e.target.value))}
+                    value={defaultDurationDraft}
+                    onChange={(e) => setDefaultDurationDraft(e.target.value)}
+                    onBlur={() => {
+                      const n = Math.max(1, Math.min(600, Math.round(Number(defaultDurationDraft) || 30)));
+                      setDefaultDurationDraft(String(n));
+                    }}
                     className="sph-input w-16 !py-1 !text-xs text-center"
                   />
                   <span>分钟</span>
@@ -379,7 +406,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                     isDone
                       ? {
                           background: habit.color,
-                          color: '#ffffff',
+                          color: getContrastForeground(habit.color),
                           boxShadow: `0 6px 14px -4px color-mix(in oklab, ${habit.color} 55%, transparent)`,
                         }
                       : {
@@ -435,7 +462,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               <button
                 type="button"
                 className="sph-btn !py-0.5"
-                style={{ color: '#ef4444' }}
+                style={{ color: 'var(--sph-danger)' }}
                 onClick={() => {
                   onSetDateCheckin(habit.id, selectedDate, {
                     done: false,
@@ -510,7 +537,10 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                 <button
                   type="button"
                   className="sph-btn"
-                  style={{ color: '#e11d48', borderColor: 'rgba(225, 29, 72, 0.35)' }}
+                  style={{
+                    color: 'var(--sph-danger)',
+                    borderColor: 'color-mix(in oklab, var(--sph-danger) 35%, transparent)',
+                  }}
                   onClick={() => onDelete(habit.id)}
                 >
                   <Trash2 size={12} />
@@ -528,7 +558,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
               <button
                 type="button"
                 className="sph-btn"
-                style={{ color: '#ef4444' }}
+                style={{ color: 'var(--sph-danger)' }}
                 onClick={() => setConfirmingDelete(true)}
               >
                 <Trash2 size={12} />

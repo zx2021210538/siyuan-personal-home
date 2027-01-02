@@ -2,7 +2,7 @@
   "name": "siyuan-personal-home",
   "author": "zx2021210538",
   "url": "https://github.com/zx2021210538/siyuan-personal-home",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minAppVersion": "3.1.0",
   "backends": [
     "all"
@@ -19,9 +19,9 @@
     "zh-CN": "个人主页"
   },
   "description": {
-    "default": "An Aurora Glassmorphism personal home tab for SiYuan with an auto-collapsing top capsule, single-screen Today overview & stat badges, flex-fill gridless glass calendar linked with habits & tasks, full SiYuan emoji picker, note navigator, and 10 independent light/dark themes (neutral monochrome default).",
-    "zh_CN": "弥散光毛玻璃极简风思源个人主页：顶部自动折叠灵动胶囊、单屏行动优先总览与右上角统计微徽章、自适应无格线单屏毛玻璃月历（联动日记/打卡/任务）、思源全量 Emoji 选择器、笔记浏览、习惯归档恢复、轻量任务与 10 套独立主题（默认中性素白极简）。",
-    "zh-CN": "弥散光毛玻璃极简风思源个人主页：顶部自动折叠灵动胶囊、单屏行动优先总览与右上角统计微徽章、自适应无格线单屏毛玻璃月历（联动日记/打卡/任务）、思源全量 Emoji 选择器、笔记浏览、习惯归档恢复、轻量任务与 10 套独立主题（默认中性素白极简）。"
+    "default": "An Aurora Glassmorphism personal home tab for SiYuan with a left-aligned frameless editorial top nav, dual-source visual gallery (curated albums + read-only note assets with masonry, lightbox, EXIF, crop editor, dedupe, batch rename & AI Vision), single-screen overview with 5 stat badges, flex-fill gridless glass calendar with year/month jump, full SiYuan emoji picker, note navigator, task undo, and 10 independent light/dark themes.",
+    "zh_CN": "弥散光毛玻璃极简风思源个人主页：左对齐无框杂志眉栏（滚动轻吸顶）、双源融合视觉图库（自建相册与只读笔记图片统一索引、瀑布流时间线、灯箱、EXIF、裁剪编辑、查重、批量重命名与 AI 识图）、单屏总览与 5 枚统计微徽章、自适应无格线单屏毛玻璃月历（含年月快跳）、思源全量 Emoji 选择器、笔记浏览、任务撤销与 10 套独立主题。",
+    "zh-CN": "弥散光毛玻璃极简风思源个人主页：左对齐无框杂志眉栏（滚动轻吸顶）、双源融合视觉图库（自建相册与只读笔记图片统一索引、瀑布流时间线、灯箱、EXIF、裁剪编辑、查重、批量重命名与 AI 识图）、单屏总览与 5 枚统计微徽章、自适应无格线单屏毛玻璃月历（含年月快跳）、思源全量 Emoji 选择器、笔记浏览、任务撤销与 10 套独立主题。"
   },
   "readme": {
     "default": "README.md",
@@ -33,10 +33,12 @@
   "keywords": [
     "home",
     "dashboard",
+    "gallery",
     "calendar",
     "habit",
     "task",
     "个人主页",
+    "图库",
     "习惯打卡",
     "日历"
   ]

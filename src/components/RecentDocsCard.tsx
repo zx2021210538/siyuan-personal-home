@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatRelativeTime, groupDocsByDateBucket } from '../domain/docPreview';
+import { isActiveVisibleTab } from './domVisibility';
 import {
   DEFAULT_NOTE_CARD_PREFS,
   type DocPreviewItem,
@@ -29,6 +30,7 @@ export interface RecentDocsCardProps {
   hideDailyNotes?: boolean;
   onToggleHideDailyNotes?: () => void;
   hiddenNotebookIds?: string[];
+  hiddenIds?: string[];
   hiddenIdsCount?: number;
   onToggleHiddenNotebook?: (nbId: string) => void;
   onOpenHiddenIdsSettings?: () => void;
@@ -72,6 +74,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
   hideDailyNotes = false,
   onToggleHideDailyNotes,
   hiddenNotebookIds = [],
+  hiddenIds,
   hiddenIdsCount = 0,
   onToggleHiddenNotebook,
   onOpenHiddenIdsSettings,
@@ -122,7 +125,9 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPopoverOpen(false);
+      if (e.key === 'Escape' && isActiveVisibleTab(popoverRef.current)) {
+        setPopoverOpen(false);
+      }
     };
     window.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -133,6 +138,12 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
   }, [popoverOpen]);
 
   const hiddenSet = useMemo(() => new Set(hiddenNotebookIds), [hiddenNotebookIds]);
+  const totalHiddenCount = useMemo(() => {
+    if (hiddenIds) {
+      return new Set([...hiddenNotebookIds, ...hiddenIds]).size;
+    }
+    return hiddenSet.size + hiddenIdsCount;
+  }, [hiddenNotebookIds, hiddenIds, hiddenSet.size, hiddenIdsCount]);
 
   const activeTagFilter = useMemo(() => {
     const trimmed = keyword.trim();
@@ -163,13 +174,14 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
     if (doc.icon?.type === 'emoji') {
       return <span className="text-[14px] shrink-0">{doc.icon.value}</span>;
     }
-    if (doc.icon?.type === 'image' && !failedIconIds.has(doc.id)) {
+    const iconKey = doc.icon?.type === 'image' ? `${doc.id}:${doc.icon.value}` : '';
+    if (doc.icon?.type === 'image' && !failedIconIds.has(iconKey)) {
       return (
         <img
           src={doc.icon.value}
           alt=""
           className="w-4 h-4 rounded-sm object-contain shrink-0"
-          onError={() => setFailedIconIds((prev) => new Set(prev).add(doc.id))}
+          onError={() => setFailedIconIds((prev) => new Set(prev).add(iconKey))}
         />
       );
     }
@@ -203,7 +215,8 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
   const renderDocItem = (doc: DocPreviewItem) => {
     const displayTs =
       activeTab === 'read' ? (doc.readAtMs ?? doc.updatedAtMs) : doc.updatedAtMs;
-    const showThumb = prefs.showThumbnail && Boolean(doc.thumbnailUrl) && !failedThumbIds.has(doc.id);
+    const thumbKey = doc.thumbnailUrl ? `${doc.id}:${doc.thumbnailUrl}` : '';
+    const showThumb = prefs.showThumbnail && Boolean(doc.thumbnailUrl) && !failedThumbIds.has(thumbKey);
     const isCompact = prefs.previewLines === 0;
 
     if (viewStyle === 'grid' && navigatorMode) {
@@ -231,7 +244,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                 src={doc.thumbnailUrl}
                 alt={doc.title}
                 loading="lazy"
-                onError={() => setFailedThumbIds((prev) => new Set(prev).add(doc.id))}
+                onError={() => setFailedThumbIds((prev) => new Set(prev).add(thumbKey))}
                 className="sph-doc-thumb w-full h-full object-cover"
               />
             </div>
@@ -366,7 +379,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
               src={doc.thumbnailUrl}
               alt={doc.title}
               loading="lazy"
-              onError={() => setFailedThumbIds((prev) => new Set(prev).add(doc.id))}
+              onError={() => setFailedThumbIds((prev) => new Set(prev).add(thumbKey))}
               className="sph-doc-thumb w-full h-full object-cover"
             />
           </div>
@@ -470,9 +483,9 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
               <span className="text-[11px] font-medium" style={{ color: 'var(--sph-subtle)' }}>
                 笔记本
               </span>
-              {(hiddenSet.size + hiddenIdsCount) > 0 && (
+              {totalHiddenCount > 0 && (
                 <span className="text-[10.5px] sph-num-font" style={{ color: 'var(--sph-subtle)' }}>
-                  已屏蔽 {hiddenSet.size + hiddenIdsCount}
+                  已屏蔽 {totalHiddenCount}
                 </span>
               )}
             </div>
@@ -533,14 +546,15 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                       }
                       title={
                         isHidden
-                          ? '已从「全部笔记本」与「总览」中隐藏，点击恢复显示'
-                          : '从「全部笔记本」与「总览」中隐藏此笔记本'
+                          ? '已从「全部笔记本」列表中隐藏，点击恢复显示'
+                          : '从「全部笔记本」列表中隐藏此笔记本'
                       }
                       onClick={() => onToggleHiddenNotebook(nb.id)}
-                      className="p-1.5 mr-1 rounded-md shrink-0 transition-opacity"
+                      className={`p-1.5 mr-1 rounded-md shrink-0 transition-opacity hover:opacity-100 ${
+                        isHidden ? 'opacity-100' : 'opacity-50'
+                      }`}
                       style={{
                         color: isHidden ? 'var(--sph-accent)' : 'var(--sph-subtle)',
-                        opacity: isHidden ? 1 : 0.45,
                       }}
                     >
                       {isHidden ? <EyeOff size={12} /> : <Eye size={12} />}
@@ -551,13 +565,33 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
             })}
           </div>
 
-          {(onToggleHiddenNotebook || onOpenHiddenIdsSettings) && (
+          {(onToggleHideDailyNotes || onToggleHiddenNotebook || onOpenHiddenIdsSettings) && (
             <div className="pt-3 px-2.5 flex flex-col gap-2.5" style={{ borderTop: '1px solid var(--sph-hairline)' }}>
+              {onToggleHideDailyNotes && (
+                <label
+                  className="flex items-center justify-between gap-2 text-xs cursor-pointer select-none"
+                  style={{ color: 'var(--sph-muted)' }}
+                  title="仅隐藏带有日记属性的文档条目，保留普通笔记"
+                >
+                  <span className="truncate">隐藏日记条目</span>
+                  <span className="sph-switch">
+                    <input
+                      type="checkbox"
+                      aria-label="隐藏日记条目"
+                      checked={hideDailyNotes}
+                      onChange={onToggleHideDailyNotes}
+                    />
+                    <span className="sph-switch-track">
+                      <span className="sph-switch-thumb" />
+                    </span>
+                  </span>
+                </label>
+              )}
               {onToggleHiddenNotebook && diaryNb && (
                 <label
                   className="flex items-center justify-between gap-2 text-xs cursor-pointer select-none"
                   style={{ color: 'var(--sph-muted)' }}
-                  title={`将当前日记本「${diaryNb.name}」从全部近期笔记与总览中整体隐藏（含年/月父文档）`}
+                  title={`将当前日记本「${diaryNb.name}」从「全部笔记本」列表中整体隐藏（含年/月父文档）`}
                 >
                   <span className="truncate">隐藏日记本</span>
                   <span className="sph-switch">
@@ -654,7 +688,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                   <div
                     role="dialog"
                     aria-label="笔记卡片外观设置"
-                    className="sph-popover absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-3rem)] p-4 z-[3] flex flex-col gap-3.5"
+                    className="sph-popover absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-72 max-w-[calc(100vw-3rem)] p-4 z-[3] flex flex-col gap-3.5"
                   >
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between text-xs">

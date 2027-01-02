@@ -23,7 +23,7 @@ describe('CSS isolation (no global Tailwind Preflight leak & unlayered SiYuan ho
     expect(content).toContain('.sph-order-habits');
     expect(content).toContain('.sph-order-tasks');
     expect(content).toContain('.sph-order-calendar');
-    expect(content).toContain('.sph-order-recent');
+    expect(content).not.toContain('.sph-order-recent');
   });
 
   it('unwraps @layer blocks in canonical order and scopes all selectors under .sph-root', () => {
@@ -94,5 +94,49 @@ describe('CSS isolation (no global Tailwind Preflight leak & unlayered SiYuan ho
     expect(out).not.toContain('@layer');
     expect(out).toContain('@container sph-main (max-width: 900px)');
     expect(out).toContain('.sph-root .sph-bento-grid');
+  });
+
+  it('uses solid reading surfaces for modals/popovers, standalone .sph-btn-primary layout, and non-pill textarea/date inputs', () => {
+    const cssPath = path.resolve(__dirname, '../../src/styles/index.css');
+    const content = fs.readFileSync(cssPath, 'utf8');
+
+    // Modals must use opaque --sph-surface-modal instead of translucent --sph-glass-bg-strong
+    const modalBlock = content.match(/\.sph-modal\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(modalBlock).toContain('var(--sph-surface-modal)');
+    expect(modalBlock).not.toContain('var(--sph-glass-bg-strong)');
+
+    // .sph-btn-primary must be self-contained (padding, border-radius, display)
+    const primaryBlock = content.match(/\.sph-btn-primary\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(primaryBlock).toContain('display: inline-flex');
+    expect(primaryBlock).toContain('border-radius: 9999px');
+    expect(primaryBlock).toContain('padding:');
+
+    // textarea base reset & non-pill radius override
+    expect(content).toContain('.sph-root :where(input, select, textarea):where(:not(.sph-protyle-host *))');
+    expect(content).toMatch(/textarea\.sph-input\s*\{[^}]*border-radius:\s*16px/);
+    expect(content).toMatch(/input\[type="date"\]\.sph-input\s*\{[^}]*border-radius:\s*12px/);
+
+    // Gallery reduced-motion & forced-colors coverage
+    expect(content).toContain('.sph-gallery-skel');
+    expect(content).toContain('animation: none !important');
+    expect(content).toContain('.sph-lightbox-info');
+  });
+
+  it('preserves px unit on @property <length> initial-value 0 through transformSphCss', () => {
+    const sample = `
+      @property --sph-nav-fade-start {
+        syntax: "<length>";
+        inherits: false;
+        initial-value: 0;
+      }
+      @property --sph-angle {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 0;
+      }
+    `;
+    const out = transformSphCss(sample);
+    expect(out).toMatch(/@property --sph-nav-fade-start\s*\{[^}]*initial-value:\s*0px/);
+    expect(out).toMatch(/@property --sph-angle\s*\{[^}]*initial-value:\s*0(?:\s|;|\})/);
   });
 });

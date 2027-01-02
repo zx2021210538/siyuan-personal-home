@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FileText, Search, X } from 'lucide-react';
 import type { SearchDocHit } from '../services/siyuanApi';
+import { isActiveVisibleTab } from './domVisibility';
 
 export interface DocPickerModalProps {
   open: boolean;
@@ -17,6 +18,7 @@ export const DocPickerModal: React.FC<DocPickerModalProps> = ({
   onSearch,
   onSelect,
 }) => {
+  const modalRef = useRef<HTMLDivElement | null>(null);
   const [keyword, setKeyword] = useState('');
   const [results, setResults] = useState<SearchDocHit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -45,7 +47,10 @@ export const DocPickerModal: React.FC<DocPickerModalProps> = ({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && isActiveVisibleTab(modalRef.current)) {
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -57,15 +62,21 @@ export const DocPickerModal: React.FC<DocPickerModalProps> = ({
     <div
       className="sph-backdrop fixed inset-0 z-[1100] flex items-center justify-center p-4"
       onClick={onClose}
+      style={{ overscrollBehavior: 'contain' }}
     >
       <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         className="sph-modal w-full max-w-md p-5 flex flex-col gap-3.5"
         onClick={(e) => e.stopPropagation()}
+        style={{ overscrollBehavior: 'contain' }}
       >
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold m-0">{title}</h3>
-          <button type="button" className="sph-btn !p-1" aria-label="关闭" onClick={onClose}>
-            <X size={14} />
+          <button type="button" className="sph-btn-ghost !p-1.5" aria-label="关闭" onClick={onClose}>
+            <X size={15} />
           </button>
         </div>
 

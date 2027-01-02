@@ -1,3 +1,5 @@
+import { normalizeGalleryMeta } from '../domain/galleryLogic';
+import type { GalleryMetaStore } from '../domain/galleryTypes';
 import {
   mergeHabitsStore,
   mergeRecentReadsStore,
@@ -21,6 +23,7 @@ export const STORAGE_FILES = {
   tasks: 'tasks.json',
   habits: 'habits.json',
   recentReads: 'recent-reads.json',
+  galleryMeta: 'gallery-meta.json',
 } as const;
 
 export interface PluginDataAdapter {
@@ -174,12 +177,40 @@ export class StorageService {
     });
   }
 
+  async loadGalleryMeta(): Promise<GalleryMetaStore> {
+    return this.enqueue(STORAGE_FILES.galleryMeta, async () => {
+      const raw = parseRawIfNeeded(await this.adapter.loadData(STORAGE_FILES.galleryMeta));
+      return normalizeGalleryMeta(raw);
+    });
+  }
+
+  async saveGalleryMeta(next: GalleryMetaStore): Promise<GalleryMetaStore> {
+    return this.enqueue(STORAGE_FILES.galleryMeta, async () => {
+      const normalized = normalizeGalleryMeta(next);
+      await this.adapter.saveData(STORAGE_FILES.galleryMeta, normalized);
+      return normalized;
+    });
+  }
+
+  async updateGalleryMeta(
+    updater: (curr: GalleryMetaStore) => GalleryMetaStore,
+  ): Promise<GalleryMetaStore> {
+    return this.enqueue(STORAGE_FILES.galleryMeta, async () => {
+      const rawDisk = parseRawIfNeeded(await this.adapter.loadData(STORAGE_FILES.galleryMeta));
+      const disk = normalizeGalleryMeta(rawDisk);
+      const next = normalizeGalleryMeta(updater(structuredClone(disk)));
+      await this.adapter.saveData(STORAGE_FILES.galleryMeta, next);
+      return next;
+    });
+  }
+
   async exportAllData(): Promise<BackupBundle> {
-    const [settings, tasks, habits, recentReads] = await Promise.all([
+    const [settings, tasks, habits, recentReads, galleryMeta] = await Promise.all([
       this.loadSettings(),
       this.loadTasks(),
       this.loadHabits(),
       this.loadRecentReads(),
+      this.loadGalleryMeta(),
     ]);
     return {
       version: 1,
@@ -189,12 +220,13 @@ export class StorageService {
       tasks,
       habits,
       recentReads,
+      galleryMeta,
     };
   }
 
   async importAllData(raw: unknown): Promise<void> {
     const bundle = validateBackupBundle(raw);
-    await Promise.all([
+    const jobs: Array<Promise<unknown>> = [
       this.enqueue(STORAGE_FILES.settings, () =>
         this.adapter.saveData(STORAGE_FILES.settings, bundle.settings),
       ),
@@ -210,6 +242,15 @@ export class StorageService {
         await this.adapter.saveData(STORAGE_FILES.recentReads, bundle.recentReads);
         this.recentReadsBaseline = structuredClone(bundle.recentReads);
       }),
-    ]);
+    ];
+    if (bundle.galleryMeta) {
+      const gm = bundle.galleryMeta;
+      jobs.push(
+        this.enqueue(STORAGE_FILES.galleryMeta, () =>
+          this.adapter.saveData(STORAGE_FILES.galleryMeta, gm),
+        ),
+      );
+    }
+    await Promise.all(jobs);
   }
 }

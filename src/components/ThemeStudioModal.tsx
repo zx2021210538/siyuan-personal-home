@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Moon, Palette, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
+import { isActiveVisibleTab } from './domVisibility';
 import {
   BUILTIN_DARK_THEMES,
   BUILTIN_LIGHT_THEMES,
@@ -39,8 +40,10 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
   onDeleteCustomTheme,
   onPreviewTheme,
 }) => {
+  const modalRef = useRef<HTMLDivElement | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [confirmDeleteThemeId, setConfirmDeleteThemeId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [draftMode, setDraftMode] = useState<HomeThemeMode>('light');
   const [draftColors, setDraftColors] = useState<HomeThemeColors>(activeTheme.colors);
@@ -50,11 +53,13 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
     if (!open) {
       setEditorOpen(false);
       setEditingId(null);
+      setConfirmDeleteThemeId(null);
       onPreviewTheme(null);
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isActiveVisibleTab(modalRef.current)) {
+        e.stopPropagation();
         onPreviewTheme(null);
         onClose();
       }
@@ -275,28 +280,61 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
 
           {allowManage && (
             <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                type="button"
-                aria-label={`编辑自定义主题 ${theme.name}`}
-                className="sph-btn-ghost !p-1"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  startEditCustom(theme);
-                }}
-              >
-                <Pencil size={12} />
-              </button>
-              <button
-                type="button"
-                aria-label={`删除自定义主题 ${theme.name}`}
-                className="sph-btn-ghost !p-1"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDeleteCustomTheme(theme.id);
-                }}
-              >
-                <Trash2 size={12} />
-              </button>
+              {confirmDeleteThemeId === theme.id ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label={`确认删除主题 ${theme.name}`}
+                    className="sph-btn !px-2 !py-0.5 text-[10.5px]"
+                    style={{
+                      color: 'var(--sph-danger)',
+                      borderColor: 'color-mix(in oklab, var(--sph-danger) 35%, transparent)',
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setConfirmDeleteThemeId(null);
+                      onDeleteCustomTheme(theme.id);
+                    }}
+                  >
+                    确认
+                  </button>
+                  <button
+                    type="button"
+                    className="sph-btn-ghost !px-1.5 !py-0.5 text-[10.5px]"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setConfirmDeleteThemeId(null);
+                    }}
+                  >
+                    取消
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    aria-label={`编辑自定义主题 ${theme.name}`}
+                    className="sph-btn-ghost !p-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      startEditCustom(theme);
+                    }}
+                  >
+                    <Pencil size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`删除自定义主题 ${theme.name}`}
+                    className="sph-btn-ghost !p-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setConfirmDeleteThemeId(theme.id);
+                    }}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -311,12 +349,16 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
         onPreviewTheme(null);
         onClose();
       }}
+      style={{ overscrollBehavior: 'contain' }}
     >
       <div
+        ref={modalRef}
         role="dialog"
+        aria-modal="true"
         aria-label="个人主页独立主题配色"
         className="sph-modal w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
+        style={{ overscrollBehavior: 'contain' }}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

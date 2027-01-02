@@ -11,6 +11,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { computeHabitStats, formatDurationMinutes } from '../domain/habitStats';
+import { getContrastForeground } from '../domain/themes';
 import { EmojiPickerButton, HabitIcon } from './EmojiPickerButton';
 import type {
   HabitCheckin,
@@ -60,9 +61,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   const [icon, setIcon] = useState('✨');
   const [color, setColor] = useState(PRESET_COLORS[0]);
   const [frequencyType, setFrequencyType] = useState<HabitFrequencyType>('daily');
-  const [weeklyTarget, setWeeklyTarget] = useState(3);
+  const [weeklyTargetDraft, setWeeklyTargetDraft] = useState('3');
   const [trackDuration, setTrackDuration] = useState(false);
-  const [defaultDurationMinutes, setDefaultDurationMinutes] = useState(30);
+  const [defaultDurationDraft, setDefaultDurationDraft] = useState('30');
 
   const [editingDurationId, setEditingDurationId] = useState<string | null>(null);
   const [durationDraft, setDurationDraft] = useState('');
@@ -89,21 +90,23 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
+    const parsedWeekly = Math.max(1, Math.min(6, Math.round(Number(weeklyTargetDraft) || 3)));
+    const parsedDur = Math.max(1, Math.min(600, Math.round(Number(defaultDurationDraft) || 30)));
     onCreateHabit({
       name: trimmed,
       icon: icon.trim() || '✨',
       color,
       frequencyType,
-      weeklyTarget: frequencyType === 'daily' ? 7 : Math.max(1, Math.min(6, weeklyTarget)),
+      weeklyTarget: frequencyType === 'daily' ? 7 : parsedWeekly,
       trackDuration,
-      defaultDurationMinutes: trackDuration ? Math.max(1, defaultDurationMinutes || 30) : undefined,
+      defaultDurationMinutes: trackDuration ? parsedDur : undefined,
     });
     setName('');
     setIcon('✨');
     setFrequencyType('daily');
-    setWeeklyTarget(3);
+    setWeeklyTargetDraft('3');
     setTrackDuration(false);
-    setDefaultDurationMinutes(30);
+    setDefaultDurationDraft('30');
     setCreating(false);
   };
 
@@ -192,8 +195,12 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   type="number"
                   min={1}
                   max={6}
-                  value={weeklyTarget}
-                  onChange={(e) => setWeeklyTarget(Number(e.target.value))}
+                  value={weeklyTargetDraft}
+                  onChange={(e) => setWeeklyTargetDraft(e.target.value)}
+                  onBlur={() => {
+                    const n = Math.max(1, Math.min(6, Math.round(Number(weeklyTargetDraft) || 3)));
+                    setWeeklyTargetDraft(String(n));
+                  }}
                   className="sph-input w-14 py-1 text-xs text-center"
                 />
                 <span>次</span>
@@ -201,14 +208,19 @@ export const HabitCard: React.FC<HabitCardProps> = ({
             )}
 
             <label
-              className="inline-flex items-center gap-1.5 cursor-pointer select-none"
+              className="inline-flex items-center gap-2 cursor-pointer select-none"
               style={{ color: 'var(--sph-muted)' }}
             >
-              <input
-                type="checkbox"
-                checked={trackDuration}
-                onChange={(e) => setTrackDuration(e.target.checked)}
-              />
+              <span className="sph-switch">
+                <input
+                  type="checkbox"
+                  checked={trackDuration}
+                  onChange={(e) => setTrackDuration(e.target.checked)}
+                />
+                <span className="sph-switch-track">
+                  <span className="sph-switch-thumb" />
+                </span>
+              </span>
               <span>记录耗时</span>
             </label>
 
@@ -219,8 +231,12 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   type="number"
                   min={1}
                   max={600}
-                  value={defaultDurationMinutes}
-                  onChange={(e) => setDefaultDurationMinutes(Number(e.target.value))}
+                  value={defaultDurationDraft}
+                  onChange={(e) => setDefaultDurationDraft(e.target.value)}
+                  onBlur={() => {
+                    const n = Math.max(1, Math.min(600, Math.round(Number(defaultDurationDraft) || 30)));
+                    setDefaultDurationDraft(String(n));
+                  }}
                   className="sph-input w-16 py-1 text-xs text-center"
                 />
                 <span>分钟</span>
@@ -281,7 +297,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                       ? {
                           background: habit.color,
                           border: `2px solid ${habit.color}`,
-                          color: '#ffffff',
+                          color: getContrastForeground(habit.color),
                           boxShadow: `0 6px 14px -5px color-mix(in oklab, ${habit.color} 55%, transparent)`,
                         }
                       : {
@@ -392,7 +408,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                           }}
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium hover:opacity-80"
                           style={{
-                            backgroundColor: `color-mix(in srgb, ${habit.color} 13%, transparent)`,
+                            backgroundColor: `color-mix(in oklab, ${habit.color} 13%, transparent)`,
                             color: habit.color,
                           }}
                         >

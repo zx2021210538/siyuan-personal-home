@@ -264,8 +264,9 @@ describe('Content Cards (Task 7)', () => {
     expect(document.querySelectorAll('img')).toHaveLength(1);
   });
 
-  it('RecentDocsCard navigator mode supports hiding notebooks, appearance popover (lines/justify/indent), date groups, and clickable tags', () => {
+  it('RecentDocsCard navigator mode supports hiding notebooks, hideDailyNotes toggle, deduplicated blocked count, appearance popover, date groups, and clickable tags', () => {
     const onToggleHiddenNotebook = vi.fn();
+    const onToggleHideDailyNotes = vi.fn();
     const onChangeKeyword = vi.fn();
     const onOpenDoc = vi.fn();
     const onChangeDisplayPrefs = vi.fn();
@@ -278,7 +279,10 @@ describe('Content Cards (Task 7)', () => {
         items={[SAMPLE_DOC]}
         hasMore={false}
         loading={false}
-        hiddenNotebookIds={[]}
+        hideDailyNotes={false}
+        onToggleHideDailyNotes={onToggleHideDailyNotes}
+        hiddenNotebookIds={['nb-diary']}
+        hiddenIds={['nb-diary', 'doc-secret']}
         onToggleHiddenNotebook={onToggleHiddenNotebook}
         diaryNotebookId="nb-diary"
         notebookId="all"
@@ -295,8 +299,13 @@ describe('Content Cards (Task 7)', () => {
       />,
     );
 
-    // Date group header shown
+    // Date group header shown & blocked count deduplicated (`nb-diary` counted once)
     expect(screen.getByText('今天')).toBeInTheDocument();
+    expect(screen.getByText('已屏蔽 2')).toBeInTheDocument();
+
+    // Orphan `隐藏日记条目` switch is restored in navigatorMode sidebar
+    fireEvent.click(screen.getByLabelText('隐藏日记条目'));
+    expect(onToggleHideDailyNotes).toHaveBeenCalledTimes(1);
 
     // Clicking tag filters keyword without opening document
     fireEvent.click(screen.getByRole('button', { name: '#前端' }));

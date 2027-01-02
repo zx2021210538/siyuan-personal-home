@@ -69,6 +69,7 @@ describe('siyuanApi + statsService + dailyNoteService', () => {
       totalBlocks: 2100,
       recent7DaysDocs: 12,
       yearDiaryDays: 45,
+      galleryMediaCount: 0,
     });
     // Ensure escaped single quote was passed in SQL
     expect(sqlMock.mock.calls.some(([s]) => String(s).includes("nb-''diary"))).toBe(true);

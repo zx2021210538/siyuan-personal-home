@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, EyeOff, FolderSearch, Palette, Plus, Upload, X } from 'lucide-react';
 import { parseHiddenIdInput } from '../domain/docPreview';
 import { validateBackupBundle } from '../domain/storeMerge';
-import type { HomeThemePreset, PluginSettings, TopBarPosition, WeekStartDay } from '../domain/types';
+import type { BackupBundle, HomeThemePreset, PluginSettings, TopBarPosition, WeekStartDay } from '../domain/types';
 import type { SiYuanNotebook } from '../services/siyuanApi';
+import { isActiveVisibleTab } from './domVisibility';
 
 export interface SettingsModalProps {
   open: boolean;
@@ -45,14 +46,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onImportJson,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
   const [hiddenIdDraft, setHiddenIdDraft] = useState('');
+  const [pendingImportBundle, setPendingImportBundle] = useState<BackupBundle | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || disableEscape) return;
+    if (!open) {
+      setPendingImportBundle(null);
+      return;
+    }
+    if (disableEscape) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && isActiveVisibleTab(modalRef.current)) {
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -88,17 +98,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      // Validate backup schema BEFORE prompting overwrite confirmation
+      // Validate backup schema BEFORE showing in-modal overwrite confirmation
       const validated = validateBackupBundle(parsed);
-      const confirmed =
-        typeof window.confirm === 'function'
-          ? window.confirm('导入将覆盖当前的个人主页设置、轻量任务、习惯打卡与最近阅读记录，确定继续吗？')
-          : true;
-      if (!confirmed) return;
-      await onImportJson(validated);
+      setPendingImportBundle(validated);
+    } catch (err) {
+      setPendingImportBundle(null);
+      setErrorMsg(err instanceof Error ? err.message : '备份文件解析失败');
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!pendingImportBundle) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await onImportJson(pendingImportBundle);
+      setPendingImportBundle(null);
       setStatusMsg('备份恢复成功，数据已刷新');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '备份文件解析失败');
+      setErrorMsg(err instanceof Error ? err.message : '导入恢复失败');
     }
   };
 
@@ -106,10 +124,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     <div
       className="sph-backdrop fixed inset-0 z-[1000] flex items-center justify-center p-4"
       onClick={onClose}
+      style={{ overscrollBehavior: 'contain' }}
     >
       <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="个人主页设置"
         className="sph-modal w-full max-w-md max-h-[86vh] overflow-y-auto p-6 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
+        style={{ overscrollBehavior: 'contain' }}
       >
         <div className="flex items-center justify-between">
           <div>
@@ -409,7 +433,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         >
           <div className="text-[13px] font-semibold">数据备份与恢复</div>
           <div className="text-xs leading-relaxed" style={{ color: 'var(--sph-muted)' }}>
-            所有任务、习惯与打卡记录存放在思源同步目录，可随时导出 JSON 备份或导入恢复。
+            所有任务、习惯、打卡记录与图库元数据（gallery-meta.json）存放在思源同步目录，独立相册文件位于 /data/public/sph-gallery，可随时导出 JSON 备份或导入恢复。
           </div>
           <div className="flex items-center gap-2.5 pt-1">
             <button type="button" className="sph-btn flex-1 py-2" onClick={handleExport}>
@@ -433,13 +457,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           </div>
 
+          {pendingImportBundle && (
+            <div
+              className="sph-well p-3.5 rounded-2xl flex flex-col gap-2.5 text-xs"
+              style={{ borderColor: 'color-mix(in oklab, var(--sph-danger) 35%, transparent)' }}
+            >
+              <div className="leading-relaxed" style={{ color: 'var(--sph-text)' }}>
+                备份校验通过！确认后将覆盖当前的个人主页设置、轻量任务、习惯打卡、最近阅读记录及图库元数据。
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  className="sph-btn !py-1 !px-3 text-xs"
+                  onClick={() => setPendingImportBundle(null)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="sph-btn !py-1 !px-3 text-xs"
+                  style={{
+                    color: 'var(--sph-danger)',
+                    borderColor: 'color-mix(in oklab, var(--sph-danger) 40%, transparent)',
+                  }}
+                  onClick={() => void handleConfirmImport()}
+                >
+                  确认覆盖恢复
+                </button>
+              </div>
+            </div>
+          )}
+
           {statusMsg && (
-            <div className="text-xs font-medium" style={{ color: '#10b981' }}>
+            <div className="text-xs font-medium" style={{ color: 'var(--sph-success)' }}>
               {statusMsg}
             </div>
           )}
           {errorMsg && (
-            <div className="text-xs font-medium" style={{ color: '#e11d48' }}>
+            <div className="text-xs font-medium" style={{ color: 'var(--sph-danger)' }}>
               {errorMsg}
             </div>
           )}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -9,6 +9,7 @@ import {
   Link2,
   Pencil,
   Plus,
+  RotateCcw,
   Settings2,
   Trash2,
   Unlink,
@@ -27,10 +28,15 @@ import type { TaskCategory, TaskItem, TaskPriority } from '../domain/types';
 export interface TaskCardProps {
   tasks: TaskItem[];
   categories: TaskCategory[];
+  viewMode?: 'priority' | 'category';
+  onChangeViewMode?: (mode: 'priority' | 'category') => void;
+  filterCat?: string;
+  onChangeFilterCat?: (catId: string) => void;
   onCreateTask: (title: string, priority: TaskPriority, categoryId: string) => void;
   onToggleComplete: (taskId: string) => void;
   onUpdateTask: (taskId: string, patch: Partial<TaskItem>) => void;
   onDeleteTask: (taskId: string) => void;
+  onRestoreTask?: (taskId: string) => void;
   onClearCompleted: (categoryId?: string) => void;
   onSaveCategories: (categories: TaskCategory[]) => void;
   onPickDoc: (taskId: string) => void;
@@ -38,9 +44,21 @@ export interface TaskCardProps {
 }
 
 const PRIORITY_META: Record<TaskPriority, { label: string; color: string; bg: string }> = {
-  high: { label: '高', color: '#e11d48', bg: 'rgba(225, 29, 72, 0.14)' },
-  medium: { label: '中', color: '#d97706', bg: 'rgba(217, 119, 6, 0.14)' },
-  low: { label: '低', color: '#64748b', bg: 'rgba(100, 116, 139, 0.14)' },
+  high: {
+    label: '高',
+    color: 'var(--sph-priority-high)',
+    bg: 'var(--sph-priority-high-bg)',
+  },
+  medium: {
+    label: '中',
+    color: 'var(--sph-priority-medium)',
+    bg: 'var(--sph-priority-medium-bg)',
+  },
+  low: {
+    label: '低',
+    color: 'var(--sph-priority-low)',
+    bg: 'var(--sph-priority-low-bg)',
+  },
 };
 
 const CAT_COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#d97706', '#e11d48', '#6b7280'];
@@ -48,10 +66,15 @@ const CAT_COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#d97706', '#e11d48', '#6b7
 export const TaskCard: React.FC<TaskCardProps> = ({
   tasks,
   categories,
+  viewMode: viewModeProp,
+  onChangeViewMode,
+  filterCat: filterCatProp,
+  onChangeFilterCat,
   onCreateTask,
   onToggleComplete,
   onUpdateTask,
   onDeleteTask,
+  onRestoreTask,
   onClearCompleted,
   onSaveCategories,
   onPickDoc,
@@ -66,14 +89,34 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     [validCategories],
   );
 
-  const [viewMode, setViewMode] = useState<'priority' | 'category'>('priority');
-  const [filterCat, setFilterCat] = useState<string>('all');
+  const [localViewMode, setLocalViewMode] = useState<'priority' | 'category'>('priority');
+  const [localFilterCat, setLocalFilterCat] = useState<string>('all');
+  const viewMode = viewModeProp ?? localViewMode;
+  const filterCat = filterCatProp ?? localFilterCat;
+  const setViewMode = (mode: 'priority' | 'category') => {
+    setLocalViewMode(mode);
+    onChangeViewMode?.(mode);
+  };
+  const setFilterCat = (catId: string) => {
+    setLocalFilterCat(catId);
+    onChangeFilterCat?.(catId);
+  };
+
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState<TaskPriority>('medium');
   const [newCategoryId, setNewCategoryId] = useState<string>('');
   const [showCompleted, setShowCompleted] = useState(false);
   const [confirmingClearCompleted, setConfirmingClearCompleted] = useState(false);
+  const [confirmDeleteCatId, setConfirmDeleteCatId] = useState<string | null>(null);
+  const [undoTask, setUndoTask] = useState<{ id: string; title: string } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   const completedTasks = useMemo(
     () => getCompletedTasks(tasks, filterCat),
@@ -288,7 +331,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           type="button"
           aria-label={`删除任务 ${task.title}`}
           title="删除任务"
-          onClick={() => onDeleteTask(task.id)}
+          onClick={() => {
+            onDeleteTask(task.id);
+            if (onRestoreTask) {
+              setUndoTask({ id: task.id, title: task.title });
+              if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+              undoTimerRef.current = setTimeout(() => setUndoTask(null), 5000);
+            }
+          }}
           className="sph-action-reveal p-1 rounded-md shrink-0"
           style={{ color: 'var(--sph-muted)' }}
         >
@@ -372,7 +422,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               onClick={() => setViewMode('category')}
               className="sph-segmented-item px-2.5 py-1 text-xs font-medium"
             >
-              按维度分组
+              按维度
             </button>
           </div>
           <button
@@ -380,7 +430,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             className="sph-btn-ghost !p-1.5"
             aria-label="管理维度"
             title="管理维度"
-            onClick={() => setManagingCats((v) => !v)}
+            onClick={() => {
+              setManagingCats((v) => {
+                if (v) setConfirmDeleteCatId(null);
+                return !v;
+              });
+            }}
           >
             <Settings2 size={14} />
           </button>
@@ -518,7 +573,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             <button
               type="button"
               className="sph-btn-ghost !p-1"
-              onClick={() => setManagingCats(false)}
+              onClick={() => {
+                setConfirmDeleteCatId(null);
+                setManagingCats(false);
+              }}
             >
               <X size={13} />
             </button>
@@ -564,14 +622,41 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 >
                   <ArrowDown size={11} />
                 </button>
-                <button
-                  type="button"
-                  className="sph-btn !p-1"
-                  disabled={validCategories.length <= 1}
-                  onClick={() => handleDeleteCat(cat.id)}
-                >
-                  <Trash2 size={11} />
-                </button>
+                {confirmDeleteCatId === cat.id ? (
+                  <>
+                    <button
+                      type="button"
+                      className="sph-btn !px-2 !py-0.5 text-[11px] shrink-0"
+                      style={{
+                        color: 'var(--sph-danger)',
+                        borderColor: 'color-mix(in oklab, var(--sph-danger) 35%, transparent)',
+                      }}
+                      onClick={() => {
+                        setConfirmDeleteCatId(null);
+                        handleDeleteCat(cat.id);
+                      }}
+                    >
+                      确认删除
+                    </button>
+                    <button
+                      type="button"
+                      className="sph-btn-ghost !px-1.5 !py-0.5 text-[11px] shrink-0"
+                      onClick={() => setConfirmDeleteCatId(null)}
+                    >
+                      取消
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`删除维度 ${cat.name}`}
+                    className="sph-btn !p-1"
+                    disabled={validCategories.length <= 1}
+                    onClick={() => setConfirmDeleteCatId(cat.id)}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -588,6 +673,38 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             />
             <button type="button" className="sph-btn sph-btn-primary px-3" onClick={handleAddCategory}>
               新增
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Lightweight 5s Undo Strip after task deletion */}
+      {undoTask && onRestoreTask && (
+        <div className="sph-well px-4 py-2 flex items-center justify-between gap-2 text-xs">
+          <span className="truncate" style={{ color: 'var(--sph-muted)' }}>
+            已删除任务「{undoTask.title}」
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              className="sph-btn !py-0.5 !px-2.5 text-xs"
+              style={{ color: 'var(--sph-accent)' }}
+              onClick={() => {
+                if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+                onRestoreTask(undoTask.id);
+                setUndoTask(null);
+              }}
+            >
+              <RotateCcw size={11} />
+              <span>撤销</span>
+            </button>
+            <button
+              type="button"
+              className="sph-btn-ghost !p-1"
+              aria-label="关闭撤销提示"
+              onClick={() => setUndoTask(null)}
+            >
+              <X size={12} />
             </button>
           </div>
         </div>
@@ -652,7 +769,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                       onClearCompleted(filterCat);
                     }}
                     className="sph-btn !px-2.5 !py-0.5 text-xs"
-                    style={{ color: '#e11d48', borderColor: 'rgba(225, 29, 72, 0.35)' }}
+                    style={{
+                      color: 'var(--sph-danger)',
+                      borderColor: 'color-mix(in oklab, var(--sph-danger) 35%, transparent)',
+                    }}
                   >
                     确认清空
                   </button>

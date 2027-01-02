@@ -1,6 +1,7 @@
 import { addDays, formatUtcMsToDate } from '../domain/habitStats';
 import type { HeatmapDay, OverviewStats } from '../domain/types';
-import { escapeSqlString, type SiYuanClient } from './siyuanApi';
+import { fetchGalleryTotalCount } from './galleryService';
+import { escapeSqlString, type SiYuanClient, type SiYuanNotebook } from './siyuanApi';
 
 function toCompactDate(dateStr: string): string {
   return dateStr.replace(/-/g, '');
@@ -26,11 +27,12 @@ export async function fetchOverviewStats(
   api: SiYuanClient,
   activeDiaryNotebookId: string,
   todayStr: string,
+  notebooks: SiYuanNotebook[] = [],
 ): Promise<OverviewStats> {
   const year = todayStr.slice(0, 4);
   const sevenDaysAgo = `${toCompactDate(addDays(todayStr, -6))}000000`;
 
-  const [docRows, wordRows, recentRows, diaryRows] = await Promise.all([
+  const [docRows, wordRows, recentRows, diaryRows, galleryMediaCount] = await Promise.all([
     api.sql<{ cnt: number }>(`SELECT COUNT(*) AS cnt FROM blocks WHERE type = 'd'`),
     api.sql<{ totalWords: number | null; totalBlocks: number }>(
       `SELECT COALESCE(SUM(length), 0) AS totalWords, COUNT(*) AS totalBlocks FROM blocks WHERE type IN ('p','h','c','m','t','callout')`,
@@ -43,6 +45,7 @@ export async function fetchOverviewStats(
           `SELECT COUNT(DISTINCT name) AS cnt FROM attributes WHERE type = 'b' AND box = '${escapeSqlString(activeDiaryNotebookId)}' AND name LIKE 'custom-dailynote-${year}%'`,
         )
       : Promise.resolve([{ cnt: 0 }]),
+    fetchGalleryTotalCount(api, notebooks),
   ]);
 
   return {
@@ -51,6 +54,7 @@ export async function fetchOverviewStats(
     totalBlocks: Number(wordRows[0]?.totalBlocks ?? 0),
     recent7DaysDocs: Number(recentRows[0]?.cnt ?? 0),
     yearDiaryDays: Number(diaryRows[0]?.cnt ?? 0),
+    galleryMediaCount,
   };
 }
 

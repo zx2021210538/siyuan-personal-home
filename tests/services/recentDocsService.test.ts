@@ -103,11 +103,40 @@ describe('recentDocsService', () => {
     expect(sqlQueries[0]).toContain("custom-dailynote-%");
     expect(res.items).toHaveLength(2);
     expect(res.hasMore).toBe(false);
-    expect(res.items[0].thumbnailUrl).toBe('assets/hero.png');
+    expect(res.items[0].thumbnailUrl).toBe('/assets/hero.png');
     expect(res.items[0].snippet).toBe('Hooks 总结');
     expect(res.items[0].notebookName).toBe('技术笔记');
-    expect(res.items[1].thumbnailUrl).toBe('assets/fallback.webp');
+    expect(res.items[1].thumbnailUrl).toBe('/assets/fallback.webp');
     expect(res.items[1].snippet).toBe('');
+  });
+
+  it('normalizes special characters (#, spaces) in note thumbnail URLs', async () => {
+    const api = createMockApi(async (stmt) => {
+      if (stmt.includes("type = 'd'")) {
+        return [
+          {
+            id: 'd-special',
+            box: 'nb-1',
+            hpath: '/Special',
+            content: '特殊文件名',
+            tag: '',
+            ial: '',
+            updated: '20261122140000',
+          },
+        ];
+      }
+      if (stmt.includes('FROM assets')) {
+        return [{ root_id: 'd-special', path: 'assets/my note#1 pic.png' }];
+      }
+      return [];
+    });
+    const res = await fetchRecentModifiedDocs(api, NOTEBOOKS, {
+      notebookId: 'all',
+      hideDailyNotes: false,
+      limit: 12,
+      offset: 0,
+    });
+    expect(res.items[0].thumbnailUrl).toBe('/assets/my%20note%231%20pic.png');
   });
 
   it('preserves read order, filters deleted docs, and notifies onDeadIds for pruning', async () => {

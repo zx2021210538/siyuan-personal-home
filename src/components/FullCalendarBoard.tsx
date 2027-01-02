@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, Check, ChevronLeft, ChevronRight, PenLine, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, PenLine, X } from 'lucide-react';
 import { getActiveTasks } from '../domain/taskLogic';
 import type {
   HabitCheckin,
@@ -11,6 +11,7 @@ import type {
 } from '../domain/types';
 import type { SiYuanNotebook } from '../services/siyuanApi';
 import { DayActivityCard, formatLocalDateFromMs } from './DayActivityCard';
+import { isActiveVisibleTab } from './domVisibility';
 import { HabitIcon } from './EmojiPickerButton';
 
 export interface FullCalendarBoardProps {
@@ -70,7 +71,11 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
   portalContainer,
   disableEscape = false,
 }) => {
+  const boardRef = useRef<HTMLElement | null>(null);
+  const ymPickerRef = useRef<HTMLDivElement | null>(null);
   const [detailDate, setDetailDate] = useState<string | null>(null);
+  const [ymPickerOpen, setYmPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(year);
   const openNotebooks = notebooks.filter((nb) => !nb.closed);
   const weekHeaders =
     weekStartDay === 1
@@ -78,9 +83,35 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
       : ['日', '一', '二', '三', '四', '五', '六'];
 
   useEffect(() => {
+    setPickerYear(year);
+  }, [year]);
+
+  useEffect(() => {
+    if (!ymPickerOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (ymPickerRef.current && !ymPickerRef.current.contains(e.target as Node)) {
+        setYmPickerOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isActiveVisibleTab(boardRef.current)) {
+        e.stopPropagation();
+        setYmPickerOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [ymPickerOpen]);
+
+  useEffect(() => {
     if (!detailDate || disableEscape) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isActiveVisibleTab(boardRef.current)) {
+        e.stopPropagation();
         setDetailDate(null);
       }
     };
@@ -157,12 +188,15 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
     <div
       className="sph-backdrop fixed inset-0 z-[990] flex items-center justify-center p-4"
       onClick={() => setDetailDate(null)}
+      style={{ overscrollBehavior: 'contain' }}
     >
       <div
         role="dialog"
+        aria-modal="true"
         aria-label={`${detailDate} 当日详情`}
         className="sph-modal w-full max-w-lg max-h-[86vh] overflow-y-auto p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
+        style={{ overscrollBehavior: 'contain' }}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -238,15 +272,71 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
   ) : null;
 
   return (
-    <section className="flex flex-col gap-3 flex-1 min-h-0">
+    <section ref={boardRef} className="flex flex-col gap-3 flex-1 min-h-0">
       {/* Editorial Calendar Header */}
       <header className="flex flex-wrap items-end justify-between gap-4 shrink-0">
         <div className="flex flex-col gap-1">
           <span className="sph-editorial-eyebrow">CHRONICLE &amp; CALENDAR</span>
           <div className="flex flex-wrap items-baseline gap-3">
-            <h1 className="sph-editorial-title sph-num-font">
-              {year} 年 {month} 月
-            </h1>
+            <div className="relative" ref={ymPickerRef}>
+              <button
+                type="button"
+                aria-expanded={ymPickerOpen}
+                aria-label="选择年份与月份"
+                title="点击快速跳转任意年月"
+                onClick={() => {
+                  setPickerYear(year);
+                  setYmPickerOpen((v) => !v);
+                }}
+                className="sph-editorial-title sph-num-font inline-flex items-center gap-1.5 rounded-2xl px-1.5 -mx-1.5 hover:bg-[var(--sph-hover)] transition-colors"
+              >
+                <span>
+                  {year} 年 {month} 月
+                </span>
+                <ChevronDown size={18} strokeWidth={2} style={{ color: 'var(--sph-subtle)' }} />
+              </button>
+              {ymPickerOpen && (
+                <div className="sph-popover absolute left-0 top-full mt-2 w-64 p-3.5 z-[30] flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      className="sph-btn-ghost !p-1.5"
+                      aria-label="上一年"
+                      onClick={() => setPickerYear((y) => y - 1)}
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <span className="text-sm font-semibold sph-num-font">{pickerYear} 年</span>
+                    <button
+                      type="button"
+                      className="sph-btn-ghost !p-1.5"
+                      aria-label="下一年"
+                      onClick={() => setPickerYear((y) => y + 1)}
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
+                      const active = pickerYear === year && m === month;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            onChangeMonth(pickerYear, m);
+                            setYmPickerOpen(false);
+                          }}
+                          className={`sph-pill-btn !justify-center py-1.5 text-xs sph-num-font ${active ? 'is-active' : ''}`}
+                        >
+                          {m}月
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
             <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
               日记 {monthlyStats.diaryCount} 篇 · 打卡 {monthlyStats.checkinCount} 次 · 完成任务 {monthlyStats.taskDoneCount} 项
             </span>
@@ -369,7 +459,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                       !isToday
                         ? {
                             color: 'var(--sph-text)',
-                            opacity: hasActivity ? 1 : cell.isWeekend ? 0.55 : 0.75,
+                            opacity: hasActivity ? 1 : cell.isWeekend ? 0.68 : 0.78,
                           }
                         : undefined
                     }
@@ -398,7 +488,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                         <span
                           data-testid={`cal-todo-badge-${cell.date}`}
                           className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: '#d97706' }}
+                          style={{ backgroundColor: 'var(--sph-priority-medium)' }}
                         />
                       )}
                     </button>
@@ -534,7 +624,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
         <span>点击日期格查看当日全部打卡与任务详情 · 点击右上「日记 / 写日记」直达日记</span>
         {showTodoBadge && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: '#d97706' }} />
+            <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: 'var(--sph-priority-medium)' }} />
             <span>日记含未完成待办</span>
           </span>
         )}

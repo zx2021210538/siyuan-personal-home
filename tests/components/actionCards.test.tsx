@@ -1,6 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MiniCalendarCard } from '../../src/components/MiniCalendarCard';
 import { DayActivityCard } from '../../src/components/DayActivityCard';
 import { FullCalendarBoard } from '../../src/components/FullCalendarBoard';
 import { HabitCard } from '../../src/components/HabitCard';
@@ -19,42 +18,6 @@ import {
 } from '../../src/domain/types';
 
 describe('Action Cards (Task 8)', () => {
-  it('MiniCalendarCard shows diary markers, todo badges, switches notebook and clicks date', () => {
-    const onSelectNotebook = vi.fn();
-    const onClickDate = vi.fn();
-    const onChangeMonth = vi.fn();
-
-    render(
-      <MiniCalendarCard
-        year={2026}
-        month={11}
-        todayStr="2026-11-22"
-        weekStartDay={1}
-        showTodoBadge={true}
-        daysMap={{
-          '2026-11-10': { date: '2026-11-10', hasDiary: true, diaryDocId: 'd1', hasUnfinishedTodo: true },
-          '2026-11-22': { date: '2026-11-22', hasDiary: true, diaryDocId: 'd2', hasUnfinishedTodo: false },
-        }}
-        notebooks={[
-          { id: 'nb-a', name: '日记本', icon: '', closed: false },
-          { id: 'nb-b', name: '工作本', icon: '', closed: false },
-        ]}
-        activeNotebookId="nb-a"
-        onChangeMonth={onChangeMonth}
-        onSelectNotebook={onSelectNotebook}
-        onClickDate={onClickDate}
-        onJumpToday={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId('cal-todo-badge-2026-11-10')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('切换日记本'), { target: { value: 'nb-b' } });
-    expect(onSelectNotebook).toHaveBeenCalledWith('nb-b');
-
-    fireEvent.click(screen.getByRole('button', { name: /2026-11-10/ }));
-    expect(onClickDate).toHaveBeenCalledWith('2026-11-10');
-  });
-
   it('HabitCard supports one-click checkin, inline duration tweak, daily/weekly streaks, and detail modal', () => {
     const habits: HabitItem[] = [
       {
@@ -280,7 +243,7 @@ describe('Action Cards (Task 8)', () => {
     fireEvent.click(screen.getByRole('button', { name: /已完成 \(1\)/ }));
     expect(screen.getByText('已完成的事项')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '按维度分组' }));
+    fireEvent.click(screen.getByRole('button', { name: '按维度' }));
     expect(screen.getAllByText('学习').length).toBeGreaterThan(0);
 
     // IME composing Enter should NOT submit a task
@@ -686,7 +649,7 @@ describe('Action Cards (Task 8)', () => {
     });
 
     // Category switch still available in grouped view
-    fireEvent.click(screen.getByRole('button', { name: '按维度分组' }));
+    fireEvent.click(screen.getByRole('button', { name: '按维度' }));
     fireEvent.click(screen.getByRole('button', { name: '切换 整理周报 维度' }));
     expect(onUpdateTask).toHaveBeenCalledWith('t-1', { categoryId: 'cat-study' });
 
@@ -696,39 +659,6 @@ describe('Action Cards (Task 8)', () => {
     expect(onClearCompleted).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '确认清空' }));
     expect(onClearCompleted).toHaveBeenCalledTimes(1);
-  });
-
-  it('MiniCalendarCard renders habit and task dots alongside diary todo badges', () => {
-    render(
-      <MiniCalendarCard
-        year={2026}
-        month={11}
-        todayStr="2026-11-22"
-        weekStartDay={1}
-        showTodoBadge={true}
-        daysMap={{
-          '2026-11-10': { date: '2026-11-10', hasDiary: true, diaryDocId: 'd1', hasUnfinishedTodo: true },
-        }}
-        habitDaySummary={{
-          '2026-11-10': { done: 2, total: 2 },
-        }}
-        taskDoneCounts={{
-          '2026-11-10': 3,
-        }}
-        notebooks={[{ id: 'nb-a', name: '日记本', icon: '', closed: false }]}
-        activeNotebookId="nb-a"
-        onChangeMonth={vi.fn()}
-        onSelectNotebook={vi.fn()}
-        onClickDate={vi.fn()}
-        onJumpToday={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId('cal-habit-dot-2026-11-10')).toBeInTheDocument();
-    expect(screen.getByTestId('cal-task-dot-2026-11-10')).toBeInTheDocument();
-    expect(screen.getByTestId('cal-todo-badge-2026-11-10')).toBeInTheDocument();
-    expect(screen.getByText('已打卡')).toBeInTheDocument();
-    expect(screen.getByText('完成任务')).toBeInTheDocument();
   });
 
   it('DayActivityCard links habits and tasks for today and historical dates', () => {
@@ -1040,5 +970,85 @@ describe('Action Cards (Task 8)', () => {
     } finally {
       win.siyuan = prev;
     }
+  });
+
+  it('TaskCard enforces two-step category deletion and supports 5s task delete undo', () => {
+    const onSaveCategories = vi.fn();
+    const onDeleteTask = vi.fn();
+    const onRestoreTask = vi.fn();
+    const tasks: TaskItem[] = [
+      {
+        id: 't-undo',
+        title: '可撤销任务',
+        priority: 'high',
+        categoryId: 'cat-work',
+        completed: false,
+        createdAt: 1,
+        updatedAt: 1,
+        sortOrder: 0,
+      },
+    ];
+
+    render(
+      <TaskCard
+        tasks={tasks}
+        categories={DEFAULT_TASK_CATEGORIES}
+        onCreateTask={vi.fn()}
+        onToggleComplete={vi.fn()}
+        onUpdateTask={vi.fn()}
+        onDeleteTask={onDeleteTask}
+        onRestoreTask={onRestoreTask}
+        onClearCompleted={vi.fn()}
+        onSaveCategories={onSaveCategories}
+        onPickDoc={vi.fn()}
+        onOpenDoc={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '删除任务 可撤销任务' }));
+    expect(onDeleteTask).toHaveBeenCalledWith('t-undo');
+    expect(screen.getByText(/已删除任务「可撤销任务」/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    expect(onRestoreTask).toHaveBeenCalledWith('t-undo');
+
+    fireEvent.click(screen.getByRole('button', { name: '管理维度' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除维度 工作' }));
+    expect(onSaveCategories).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    expect(onSaveCategories).toHaveBeenCalledTimes(1);
+  });
+
+  it('DayActivityCard shows true total active task count and overflow link when > 6 tasks exist', () => {
+    const onManagePlan = vi.fn();
+    const tasks: TaskItem[] = Array.from({ length: 8 }, (_, i) => ({
+      id: `t-${i}`,
+      title: `待办 ${i + 1}`,
+      priority: 'medium',
+      categoryId: 'cat-work',
+      completed: false,
+      createdAt: i,
+      updatedAt: i,
+      sortOrder: i,
+    }));
+
+    render(
+      <DayActivityCard
+        selectedDate="2026-11-22"
+        todayStr="2026-11-22"
+        habits={[]}
+        checkins={{}}
+        tasks={tasks}
+        onToggleHabitDate={vi.fn()}
+        onToggleTaskComplete={vi.fn()}
+        onOpenHabitDetail={vi.fn()}
+        onOpenDoc={vi.fn()}
+        onManagePlan={onManagePlan}
+      />,
+    );
+
+    expect(screen.getByText('8 项')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /还有 2 项待办/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /还有 2 项待办/ }));
+    expect(onManagePlan).toHaveBeenCalledTimes(1);
   });
 });

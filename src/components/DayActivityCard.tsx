@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { ArrowRight, Check, ExternalLink } from 'lucide-react';
 import { formatDurationMinutes } from '../domain/habitStats';
 import { getActiveTasks, sortTasksByPriority } from '../domain/taskLogic';
+import { getContrastForeground } from '../domain/themes';
 import type { HabitCheckin, HabitItem, TaskItem, TaskPriority } from '../domain/types';
 import { HabitIcon } from './EmojiPickerButton';
 
@@ -20,9 +21,21 @@ export interface DayActivityCardProps {
 }
 
 const PRIORITY_BADGE: Record<TaskPriority, { label: string; color: string; bg: string }> = {
-  high: { label: '高', color: '#e11d48', bg: 'rgba(225, 29, 72, 0.14)' },
-  medium: { label: '中', color: '#d97706', bg: 'rgba(217, 119, 6, 0.14)' },
-  low: { label: '低', color: '#64748b', bg: 'rgba(100, 116, 139, 0.14)' },
+  high: {
+    label: '高',
+    color: 'var(--sph-priority-high)',
+    bg: 'var(--sph-priority-high-bg)',
+  },
+  medium: {
+    label: '中',
+    color: 'var(--sph-priority-medium)',
+    bg: 'var(--sph-priority-medium-bg)',
+  },
+  low: {
+    label: '低',
+    color: 'var(--sph-priority-low)',
+    bg: 'var(--sph-priority-low-bg)',
+  },
 };
 
 export function formatLocalDateFromMs(ms: number): string {
@@ -63,10 +76,12 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
     [visibleHabitsForDate, checkins, selectedDate],
   );
 
-  const activeTasks = useMemo(
-    () => (isToday ? sortTasksByPriority(getActiveTasks(tasks)).slice(0, 6) : []),
+  const allActiveTasks = useMemo(
+    () => (isToday ? sortTasksByPriority(getActiveTasks(tasks)) : []),
     [isToday, tasks],
   );
+  const activeTasks = useMemo(() => allActiveTasks.slice(0, 6), [allActiveTasks]);
+  const extraActiveTasksCount = Math.max(0, allActiveTasks.length - activeTasks.length);
 
   const completedOnDateTasks = useMemo(
     () =>
@@ -154,7 +169,7 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
                     done
                       ? {
                           background: h.color,
-                          color: '#ffffff',
+                          color: getContrastForeground(h.color),
                           borderColor: 'transparent',
                           boxShadow: `0 6px 14px -6px color-mix(in oklab, ${h.color} 55%, transparent)`,
                         }
@@ -184,8 +199,8 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
       >
         <div className="flex items-center justify-between text-xs" style={{ color: 'var(--sph-subtle)' }}>
           <span>{isToday ? '待办任务' : '当日完成任务'}</span>
-          {isToday && activeTasks.length > 0 && (
-            <span className="sph-num-font">{activeTasks.length} 项</span>
+          {isToday && allActiveTasks.length > 0 && (
+            <span className="sph-num-font">{allActiveTasks.length} 项</span>
           )}
           {!isToday && !isFuture && completedOnDateTasks.length > 0 && (
             <span className="sph-num-font">{completedOnDateTasks.length} 项</span>
@@ -254,6 +269,18 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
                   </div>
                 );
               })}
+
+              {extraActiveTasksCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onManagePlan}
+                  className="sph-btn-ghost self-start !px-2 !py-1 mt-1 text-xs"
+                  style={{ color: 'var(--sph-accent)' }}
+                >
+                  <span>还有 {extraActiveTasksCount} 项待办，前往管理</span>
+                  <ArrowRight size={12} />
+                </button>
+              )}
 
               {completedOnDateTasks.length > 0 && (
                 <div className="flex flex-col gap-0.5 pt-2 mt-1" style={{ borderTop: '1px dashed var(--sph-hairline)' }}>

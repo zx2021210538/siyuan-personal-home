@@ -97,6 +97,22 @@ export function transformSphCss(css: string): string {
       node.type === 'atrule' &&
       (node.name === 'property' || node.name === 'font-face' || /keyframes$/i.test(node.name))
     ) {
+      if (node.name === 'property' && node.nodes) {
+        let isLength = false;
+        for (const decl of node.nodes) {
+          if (decl.type === 'decl' && decl.prop === 'syntax' && /<length>/i.test(decl.value)) {
+            isLength = true;
+            break;
+          }
+        }
+        if (isLength) {
+          for (const decl of node.nodes) {
+            if (decl.type === 'decl' && decl.prop === 'initial-value' && decl.value.trim() === '0') {
+              decl.value = '0px';
+            }
+          }
+        }
+      }
       topLevelAtRules.push(node);
       continue;
     }

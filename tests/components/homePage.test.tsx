@@ -63,6 +63,7 @@ function createMockApi(): SiYuanClient {
     setLocalStorageVal: vi.fn().mockResolvedValue(undefined),
     getEditorFontFamily: vi.fn().mockResolvedValue('LXGW WenKai GB'),
     searchDocs: vi.fn().mockResolvedValue([]),
+    readDir: vi.fn().mockResolvedValue([]),
   };
 }
 
@@ -191,7 +192,7 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
     });
   });
 
-  it('SettingsModal validates backup schema BEFORE asking window.confirm and closes on Escape', async () => {
+  it('SettingsModal validates backup schema, shows in-modal overwrite confirmation (no window.confirm), and closes on Escape', async () => {
     const { storage } = createMemoryStorage();
     const api = createMockApi();
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -216,6 +217,17 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/版本或插件标识不匹配/)).toBeInTheDocument();
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    const goodBundle = await storage.exportAllData();
+    const goodText = JSON.stringify(goodBundle);
+    const goodFile = new File([goodText], 'good.json', { type: 'application/json' });
+    Object.defineProperty(goodFile, 'text', { value: async () => goodText });
+    fireEvent.change(fileInput, { target: { files: [goodFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '确认覆盖恢复' })).toBeInTheDocument();
     });
     expect(confirmSpy).not.toHaveBeenCalled();
 
@@ -309,11 +321,20 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
     expect(badgesGroup).toHaveTextContent('文档');
     expect(badgesGroup).toHaveTextContent('字数');
     expect(badgesGroup).toHaveTextContent('近7日');
+    expect(badgesGroup).toHaveTextContent('图库');
     expect(badgesGroup).toHaveTextContent('今年日记');
 
     expect(screen.queryByText(/今日习惯/)).toBeNull();
     expect(screen.queryByText('近期笔记')).toBeNull();
     expect(container.querySelector('.sph-stats-strip')).toBeNull();
+
+    // Clicking 图库 switches to 图库 tab and keeps Gallery state alive on switch back
+    fireEvent.click(screen.getByRole('button', { name: /图库/ }));
+    expect(screen.getByRole('tab', { name: '图库' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => {
+      expect(screen.getByText('共 0 项（相册 0 · 笔记 0）')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('tab', { name: '总览' }));
 
     // Clicking 文档 switches to 笔记 tab where recent notes live
     fireEvent.click(screen.getByRole('button', { name: /文档/ }));
@@ -326,7 +347,7 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
     expect(screen.getByRole('tab', { name: '日记与日历' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('Unified top floating capsule collapses by default, expands on hover, and houses tabs + utility actions', async () => {
+  it('Left-aligned frameless editorial header bar stays flush with content, toggles glass on scroll, and resets on tab switch', async () => {
     const { storage } = createMemoryStorage();
     const api = createMockApi();
 
@@ -341,39 +362,36 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
 
     await waitFor(() => expect(screen.getByText('108')).toBeInTheDocument());
 
-    const nav = screen.getByRole('navigation', { name: '顶部悬浮导航' });
-    const capsule = container.querySelector('.sph-nav-tabs') as HTMLElement;
-    expect(capsule).toBeInTheDocument();
-    expect(capsule).toHaveAttribute('data-expanded', 'false');
+    const nav = screen.getByRole('navigation', { name: '主导航' });
+    const scrollStage = container.querySelector('.sph-scroll-stage') as HTMLElement;
+    const mainEl = container.querySelector('.sph-main-container') as HTMLElement;
+    expect(scrollStage).toContainElement(nav);
+    expect(nav).toHaveAttribute('data-scrolled', 'false');
 
-    // Houses all 4 tabs and 3 utility actions inside the single top capsule
+    // Houses all 5 tabs and 3 utility icon buttons inside the single editorial bar
     expect(nav).toContainElement(screen.getByRole('tab', { name: '总览' }));
     expect(nav).toContainElement(screen.getByRole('tab', { name: '笔记' }));
+    expect(nav).toContainElement(screen.getByRole('tab', { name: '图库' }));
     expect(nav).toContainElement(screen.getByRole('tab', { name: '日记与日历' }));
     expect(nav).toContainElement(screen.getByRole('tab', { name: '计划与习惯' }));
     expect(nav).toContainElement(screen.getByRole('button', { name: '打开主题配色' }));
     expect(nav).toContainElement(screen.getByRole('button', { name: '刷新主页' }));
     expect(nav).toContainElement(screen.getByRole('button', { name: '打开设置' }));
 
-    // Expands on hover and auto-collapses after mouseLeave debounce
-    fireEvent.mouseEnter(capsule);
-    expect(capsule).toHaveAttribute('data-expanded', 'true');
-    fireEvent.mouseLeave(capsule);
-    await waitFor(() => expect(capsule).toHaveAttribute('data-expanded', 'false'));
+    // Transitions to frosted-glass sticky bar once scrolled past 8px
+    Object.defineProperty(scrollStage, 'scrollTop', { value: 40, configurable: true, writable: true });
+    fireEvent.scroll(scrollStage);
+    expect(nav).toHaveAttribute('data-scrolled', 'true');
 
-    // Pointer click on a tab switches tab and collapses capsule cleanly (no stuck expanded state)
-    fireEvent.mouseEnter(capsule);
-    expect(capsule).toHaveAttribute('data-expanded', 'true');
-    fireEvent.click(screen.getByRole('tab', { name: '日记与日历' }), { detail: 1 });
-    expect(capsule).toHaveAttribute('data-expanded', 'false');
+    // Clicking a tab directly switches tab and resets scroll + frameless resting bar
+    fireEvent.click(screen.getByRole('tab', { name: '日记与日历' }));
     expect(screen.getByRole('tab', { name: '日记与日历' })).toHaveAttribute('aria-selected', 'true');
+    expect(nav).toHaveAttribute('data-scrolled', 'false');
 
     // DayDetailModal portals into .sph-root outside .sph-main-container and .sph-scroll-stage
     fireEvent.click(screen.getByRole('button', { name: /^2026-11-22/ }));
     const dialog = screen.getByRole('dialog', { name: '2026-11-22 当日详情' });
     const root = container.querySelector('.sph-root') as HTMLElement;
-    const scrollStage = container.querySelector('.sph-scroll-stage') as HTMLElement;
-    const mainEl = container.querySelector('.sph-main-container') as HTMLElement;
     expect(root).toContainElement(dialog);
     expect(scrollStage).not.toContainElement(dialog);
     expect(mainEl).not.toContainElement(dialog);

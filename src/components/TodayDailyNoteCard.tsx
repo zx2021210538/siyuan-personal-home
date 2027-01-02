@@ -8,6 +8,7 @@ export interface TodayDailyNoteCardProps {
   todayStr: string;
   dailyNote: DocPreviewItem | null;
   loading: boolean;
+  hasActiveNotebook?: boolean;
   heading?: string;
   createLabel?: string;
   expanded?: boolean;
@@ -30,6 +31,7 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
   todayStr,
   dailyNote,
   loading,
+  hasActiveNotebook = true,
   heading = '今日日记',
   createLabel = '写今天的日记',
   expanded = false,
@@ -181,14 +183,19 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
             </span>
           </div>
           <div className="max-w-sm">
-            <div className="text-[17px] font-semibold">这一页还留着白</div>
+            <div className="text-[17px] font-semibold">
+              {hasActiveNotebook ? '这一页还留着白' : '暂无可用笔记本'}
+            </div>
             <div className="text-[13.5px] mt-1.5 leading-relaxed" style={{ color: 'var(--sph-muted)' }}>
-              按你的日记模板一键铺纸，记下今日的思绪、进展与片刻灵感。
+              {hasActiveNotebook
+                ? '按你的日记模板一键铺纸，记下今日的思绪、进展与片刻灵感。'
+                : '请先在思源中打开或新建一个笔记本，再回来创建今天的日记。'}
             </div>
           </div>
           <button
             type="button"
             className="sph-btn sph-btn-primary px-5 py-2.5 shrink-0"
+            disabled={!hasActiveNotebook}
             onClick={onCreateToday}
           >
             <PenLine size={13} strokeWidth={1.75} />
@@ -207,9 +214,13 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
               </span>
             </div>
             <div className="min-w-0">
-              <div className="text-[16px] font-semibold">这一页还留着白</div>
+              <div className="text-[16px] font-semibold">
+                {hasActiveNotebook ? '这一页还留着白' : '暂无可用笔记本'}
+              </div>
               <div className="text-[13.5px] mt-1 leading-relaxed" style={{ color: 'var(--sph-muted)' }}>
-                按你的日记模板一键铺纸，记下今日的思绪、进展与片刻灵感。
+                {hasActiveNotebook
+                  ? '按你的日记模板一键铺纸，记下今日的思绪、进展与片刻灵感。'
+                  : '请先在思源中打开或新建一个笔记本，再回来创建今天的日记。'}
               </div>
             </div>
           </div>
@@ -217,6 +228,7 @@ export const TodayDailyNoteCard: React.FC<TodayDailyNoteCardProps> = ({
           <button
             type="button"
             className="sph-btn sph-btn-primary px-5 py-2.5 shrink-0"
+            disabled={!hasActiveNotebook}
             onClick={onCreateToday}
           >
             <PenLine size={13} strokeWidth={1.75} />

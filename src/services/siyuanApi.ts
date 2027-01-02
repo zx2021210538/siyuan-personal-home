@@ -1,4 +1,11 @@
 import { fetchSyncPost } from 'siyuan';
+import { normalizeEpochMs } from '../domain/galleryLogic';
+
+export interface SiYuanDirEntry {
+  name: string;
+  isDir: boolean;
+  updated: number;
+}
 
 export interface SiYuanNotebook {
   id: string;
@@ -33,6 +40,12 @@ export interface SiYuanClient {
   setLocalStorageVal(key: string, val: unknown): Promise<void>;
   getEditorFontFamily?(): Promise<string>;
   searchDocs(keyword: string): Promise<SearchDocHit[]>;
+  readDir?(path: string): Promise<SiYuanDirEntry[] | null>;
+  mkdir?(path: string): Promise<boolean>;
+  putFile?(path: string, file: Blob, fileName?: string): Promise<{ ok: boolean; msg?: string }>;
+  removeFile?(path: string): Promise<boolean>;
+  renameFile?(path: string, newPath: string): Promise<boolean>;
+  appendMarkdownBlock?(parentId: string, markdown: string): Promise<boolean>;
 }
 
 interface SiYuanFontConf {
@@ -172,6 +185,82 @@ export function createSiYuanClient(): SiYuanClient {
       return this.sql<SearchDocHit>(
         `SELECT id, box, hpath, content FROM blocks WHERE ${where} ORDER BY updated DESC LIMIT 30`,
       );
+    },
+
+    async readDir(path: string): Promise<SiYuanDirEntry[] | null> {
+      try {
+        const res = await fetchSyncPost('/api/file/readDir', { path });
+        if (!res || res.code !== 0 || !Array.isArray(res.data)) return null;
+        return (res.data as Array<Record<string, unknown>>)
+          .filter((it) => it && it.name && !String(it.name).startsWith('.'))
+          .map((it) => ({
+            name: String(it.name),
+            isDir: Boolean(it.isDir),
+            updated: normalizeEpochMs(Number(it.updated) || 0),
+          }));
+      } catch {
+        return null;
+      }
+    },
+
+    async mkdir(path: string): Promise<boolean> {
+      const fd = new FormData();
+      fd.append('path', path);
+      fd.append('isDir', 'true');
+      try {
+        const res = await fetch('/api/file/putFile', { method: 'POST', body: fd });
+        const json = (await res.json().catch(() => null)) as { code?: number } | null;
+        return Boolean(json && json.code === 0);
+      } catch {
+        return false;
+      }
+    },
+
+    async putFile(path: string, file: Blob, fileName?: string): Promise<{ ok: boolean; msg?: string }> {
+      const fd = new FormData();
+      fd.append('path', path);
+      fd.append('isDir', 'false');
+      const fallbackName = file instanceof File && file.name ? file.name : 'image';
+      fd.append('file', file, fileName || fallbackName);
+      try {
+        const res = await fetch('/api/file/putFile', { method: 'POST', body: fd });
+        const json = (await res.json().catch(() => null)) as { code?: number; msg?: string } | null;
+        if (json && json.code === 0) return { ok: true };
+        return { ok: false, msg: json?.msg || '上传失败' };
+      } catch (err) {
+        return { ok: false, msg: err instanceof Error ? err.message : '上传失败' };
+      }
+    },
+
+    async removeFile(path: string): Promise<boolean> {
+      try {
+        const res = await fetchSyncPost('/api/file/removeFile', { path });
+        return Boolean(res && res.code === 0);
+      } catch {
+        return false;
+      }
+    },
+
+    async renameFile(path: string, newPath: string): Promise<boolean> {
+      try {
+        const res = await fetchSyncPost('/api/file/renameFile', { path, newPath });
+        return Boolean(res && res.code === 0);
+      } catch {
+        return false;
+      }
+    },
+
+    async appendMarkdownBlock(parentId: string, markdown: string): Promise<boolean> {
+      try {
+        const res = await fetchSyncPost('/api/block/appendBlock', {
+          dataType: 'markdown',
+          data: markdown,
+          parentID: parentId,
+        });
+        return Boolean(res && res.code === 0);
+      } catch {
+        return false;
+      }
     },
   };
 }

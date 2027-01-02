@@ -341,6 +341,19 @@ export function buildThemeCssVars(theme: HomeThemePreset): Record<string, string
     '--sph-surface-well': isDark
       ? 'color-mix(in oklab, #000000 28%, transparent)'
       : `color-mix(in oklab, ${c.text} 4.5%, transparent)`,
+    '--sph-surface-modal': c.surface,
+    '--sph-surface-popover': isDark
+      ? `color-mix(in oklab, ${c.surface} 97%, transparent)`
+      : `color-mix(in oklab, ${c.surface} 98%, transparent)`,
+    '--sph-surface-lightbox': `color-mix(in oklab, ${c.canvas} 96%, transparent)`,
+    '--sph-danger': isDark ? '#FB7185' : '#BE123C',
+    '--sph-success': isDark ? '#34D399' : '#059669',
+    '--sph-priority-high': isDark ? '#FB7185' : '#E11D48',
+    '--sph-priority-high-bg': isDark ? 'rgba(251, 113, 133, 0.16)' : 'rgba(225, 29, 72, 0.12)',
+    '--sph-priority-medium': isDark ? '#FBBF24' : '#D97706',
+    '--sph-priority-medium-bg': isDark ? 'rgba(251, 191, 36, 0.16)' : 'rgba(217, 119, 6, 0.12)',
+    '--sph-priority-low': isDark ? '#94A3B8' : '#475569',
+    '--sph-priority-low-bg': isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(100, 116, 139, 0.12)',
     '--sph-switch-thumb': isDark ? '#E2E5EE' : '#FFFFFF',
     '--sph-shadow-ink': isDark ? '#000000' : c.text,
 
@@ -387,6 +400,6 @@ export function buildThemeCssVars(theme: HomeThemePreset): Record<string, string
     '--sph-heat-2': `color-mix(in oklab, ${c.accent} 50%, transparent)`,
     '--sph-heat-3': `color-mix(in oklab, ${c.accent} 74%, transparent)`,
     '--sph-heat-4': c.accent,
-    '--sph-backdrop': isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(15, 23, 42, 0.24)',
+    '--sph-backdrop': isDark ? 'rgba(0, 0, 0, 0.68)' : 'rgba(15, 23, 42, 0.44)',
   };
 }

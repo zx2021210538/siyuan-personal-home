@@ -1,3 +1,4 @@
+import { normalizeGalleryMeta } from './galleryLogic';
 import {
   DEFAULT_SETTINGS,
   DEFAULT_TASK_CATEGORIES,
@@ -203,6 +204,7 @@ export function validateBackupBundle(raw: unknown): BackupBundle {
   const tasks = normalizeTasksStore(raw.tasks);
   const habits = normalizeHabitsStore(raw.habits);
   const recentReads = normalizeRecentReadsStore(raw.recentReads ?? { version: 1, records: [] });
+  const galleryMeta = raw.galleryMeta !== undefined ? normalizeGalleryMeta(raw.galleryMeta) : undefined;
 
   return {
     version: 1,
@@ -212,5 +214,6 @@ export function validateBackupBundle(raw: unknown): BackupBundle {
     tasks,
     habits,
     recentReads,
+    ...(galleryMeta ? { galleryMeta } : {}),
   };
 }
