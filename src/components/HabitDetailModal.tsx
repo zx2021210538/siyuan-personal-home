@@ -374,16 +374,16 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
                   disabled={isFuture}
                   aria-label={`补卡 ${cell.date}`}
                   onClick={() => handleSelectDate(cell.date)}
-                  className="sph-num-font h-8 rounded-[10px] border-0 text-xs cursor-pointer transition-all disabled:opacity-35 disabled:cursor-not-allowed"
+                  className="sph-num-font h-8 rounded-full border-0 text-xs cursor-pointer transition-all disabled:opacity-35 disabled:cursor-not-allowed"
                   style={
                     isDone
                       ? {
-                          background: `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, ${habit.color}) 0%, ${habit.color} 100%)`,
+                          background: habit.color,
                           color: '#ffffff',
-                          boxShadow: `0 4px 10px -3px color-mix(in oklab, ${habit.color} 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.24)`,
+                          boxShadow: `0 6px 14px -4px color-mix(in oklab, ${habit.color} 55%, transparent)`,
                         }
                       : {
-                          backgroundColor: 'var(--sph-card)',
+                          backgroundColor: 'var(--sph-glass-bg)',
                           color: 'var(--sph-text)',
                           boxShadow: 'var(--sph-shadow-btn)',
                         }

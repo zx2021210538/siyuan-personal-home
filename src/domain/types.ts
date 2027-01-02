@@ -73,7 +73,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   showHeatmap: true,
   showDiaryTodoBadge: true,
   useThemeAccent: false,
-  activeThemeId: 'light-parchment',
+  activeThemeId: 'light-mono',
   customThemes: [],
   followEditorFont: true,
   hideDailyNotesInRecent: false,

@@ -12,12 +12,13 @@ export interface StatsHeatmapCardProps {
   showHeatmap: boolean;
   weekStartDay: WeekStartDay;
   heatmapOnly?: boolean;
+  hideStats?: boolean;
   onChangeYear: (year: number) => void;
   onToggleHeatmap: () => void;
   onClickDate: (dateStr: string) => void;
 }
 
-function formatCompactWords(words: number): string {
+export function formatCompactWords(words: number): string {
   if (words >= 10000) {
     return `${(words / 10000).toFixed(1)}w`;
   }
@@ -43,6 +44,7 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
   showHeatmap,
   weekStartDay,
   heatmapOnly = false,
+  hideStats = false,
   onChangeYear,
   onToggleHeatmap,
   onClickDate,
@@ -102,7 +104,7 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
 
   return (
     <section className="flex flex-col gap-6">
-      {!heatmapOnly && (
+      {!heatmapOnly && !hideStats && (
         <div className="sph-stats-strip">
           {statItems.map((item) => (
             <div key={item.label} className="sph-stat-item flex flex-col gap-1.5">
@@ -131,15 +133,18 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
         </div>
       )}
 
-      <div className="flex flex-col gap-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-baseline gap-3">
-            <h2 className="text-[16px] font-medium tracking-wide">
-              {year} 写作足迹
-            </h2>
-            <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
-              共 {totalBlocksInYear.toLocaleString()} 块 · 活跃 {activeDaysInYear} 天
-            </span>
+      <div className="sph-panel p-5 sm:p-6 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="sph-editorial-eyebrow">WRITING FOOTPRINT</span>
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2 className="sph-editorial-section-title sph-num-font">
+                {year} 写作足迹
+              </h2>
+              <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
+                共 {totalBlocksInYear.toLocaleString()} 块 · 活跃 {activeDaysInYear} 天
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -147,31 +152,31 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
               <div className="sph-segmented">
                 <button
                   type="button"
-                  className="sph-btn-ghost !p-1 !rounded-[8px]"
+                  className="sph-segmented-item sph-btn-ghost !p-1"
                   aria-label="上一年"
                   onClick={() => onChangeYear(year - 1)}
                 >
-                  <ChevronLeft size={14} />
+                  <ChevronLeft size={14} strokeWidth={1.75} />
                 </button>
-                <span className="text-xs font-medium px-2 sph-num-font">{year}</span>
+                <span className="text-xs font-semibold px-2.5 sph-num-font">{year}</span>
                 <button
                   type="button"
-                  className="sph-btn-ghost !p-1 !rounded-[8px]"
+                  className="sph-segmented-item sph-btn-ghost !p-1"
                   aria-label="下一年"
                   onClick={() => onChangeYear(year + 1)}
                 >
-                  <ChevronRight size={14} />
+                  <ChevronRight size={14} strokeWidth={1.75} />
                 </button>
               </div>
             )}
             {!heatmapOnly && (
               <button
                 type="button"
-                className="sph-btn-ghost px-2.5 py-1 text-xs"
+                className="sph-btn !px-3 !py-1.5 text-xs"
                 aria-label={showHeatmap ? '折叠热力图' : '展开热力图'}
                 onClick={onToggleHeatmap}
               >
-                {showHeatmap ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                {showHeatmap ? <ChevronUp size={13} strokeWidth={1.75} /> : <ChevronDown size={13} strokeWidth={1.75} />}
                 <span>{showHeatmap ? '收起' : '展开'}</span>
               </button>
             )}
@@ -179,7 +184,7 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
         </div>
 
         {showHeatmap && weeks.length > 0 && (
-          <div className="sph-panel p-5 sm:p-6 flex flex-col gap-3.5">
+          <>
             <div className="overflow-x-auto">
               <div className="min-w-[640px] flex flex-col gap-1.5">
                 <div
@@ -254,14 +259,14 @@ export const StatsHeatmapCard: React.FC<StatsHeatmapCardProps> = ({
                 {([0, 1, 2, 3, 4] as const).map((lv) => (
                   <span
                     key={lv}
-                    className="w-2.5 h-2.5 rounded-[3px] inline-block"
+                    className="w-2.5 h-2.5 rounded-[4px] inline-block"
                     style={{ backgroundColor: HEAT_COLORS[lv] }}
                   />
                 ))}
                 <span>多</span>
               </div>
             </div>
-          </div>
+          </>
         )}
       </div>
     </section>

@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowRight,
   BookOpen,
   Calendar,
   Check,
   CheckSquare,
+  ChevronDown,
   Compass,
   ExternalLink,
+  Feather,
+  FileText,
   Palette,
   RefreshCw,
   Settings,
@@ -18,12 +22,11 @@ import { HabitCard, type CreateHabitDraft } from '../components/HabitCard';
 import { HabitDetailModal } from '../components/HabitDetailModal';
 import { RecentDocsCard } from '../components/RecentDocsCard';
 import { SettingsModal } from '../components/SettingsModal';
-import { StatsHeatmapCard } from '../components/StatsHeatmapCard';
+import { formatCompactWords, StatsHeatmapCard } from '../components/StatsHeatmapCard';
 import { TaskCard } from '../components/TaskCard';
 import { ThemeStudioModal } from '../components/ThemeStudioModal';
 import { TodayDailyNoteCard } from '../components/TodayDailyNoteCard';
 import type { ProtyleMountFn } from '../components/ReadOnlyProtyleView';
-import { formatRelativeTime } from '../domain/docPreview';
 import { buildThemeCssVars, DEFAULT_THEME_ID, resolveActiveTheme } from '../domain/themes';
 import { getActiveTasks, moveItemOrder, sortTasksByPriority } from '../domain/taskLogic';
 import {
@@ -79,7 +82,11 @@ export interface HomePageProps {
 const PAGE_SIZE = 12;
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 
-const SUB_TABS: Array<{ key: HomeSubTab; label: string; icon: React.ComponentType<{ size?: number }> }> = [
+const SUB_TABS: Array<{
+  key: HomeSubTab;
+  label: string;
+  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+}> = [
   { key: 'overview', label: '总览', icon: Compass },
   { key: 'notes', label: '笔记', icon: BookOpen },
   { key: 'journal', label: '日记与日历', icon: Calendar },
@@ -187,6 +194,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [activeHabitId, setActiveHabitId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [themeStudioOpen, setThemeStudioOpen] = useState<boolean>(false);
+  const [dockExpanded, setDockExpanded] = useState<boolean>(false);
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
   const [previewTheme, setPreviewTheme] = useState<HomeThemePreset | null>(null);
   const [hiddenIdLabels, setHiddenIdLabels] = useState<Record<string, string>>({});
   const [docPickerTarget, setDocPickerTarget] = useState<
@@ -195,19 +204,34 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [protyleRefreshNonce, setProtyleRefreshNonce] = useState<number>(0);
-  const [failedOverviewThumbs, setFailedOverviewThumbs] = useState<Set<string>>(() => new Set());
-  const [failedOverviewIcons, setFailedOverviewIcons] = useState<Set<string>>(() => new Set());
 
   const recentReqIdRef = useRef(0);
   const diaryReqIdRef = useRef(0);
   const hasBootstrappedRef = useRef(false);
   const keywordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dockCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightDailyDatesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     return () => {
       if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
+      if (dockCloseTimerRef.current) clearTimeout(dockCloseTimerRef.current);
     };
+  }, []);
+
+  const openNavDock = useCallback(() => {
+    if (dockCloseTimerRef.current) {
+      clearTimeout(dockCloseTimerRef.current);
+      dockCloseTimerRef.current = null;
+    }
+    setDockExpanded(true);
+  }, []);
+
+  const scheduleCloseNavDock = useCallback(() => {
+    if (dockCloseTimerRef.current) clearTimeout(dockCloseTimerRef.current);
+    dockCloseTimerRef.current = setTimeout(() => {
+      setDockExpanded(false);
+    }, 200);
   }, []);
 
   const reportError = useCallback((err: unknown, fallback: string) => {
@@ -681,29 +705,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     }, 200);
   };
 
-  const handleJumpToTagFilter = (tag: string) => {
-    const kw = `#${tag}`;
-    setActiveSubTab('notes');
-    setRecentKeyword(kw);
-    if (keywordTimerRef.current) clearTimeout(keywordTimerRef.current);
-    void safeRun(
-      () =>
-        loadRecentDocs(
-          recentTab,
-          notebooks,
-          recentReadsStore,
-          settings.hideDailyNotesInRecent,
-          settings.hiddenRecentNotebookIds ?? [],
-          settings.hiddenRecentIds ?? [],
-          recentNotebookId,
-          kw,
-          0,
-          false,
-        ),
-      '按标签筛选笔记失败',
-    );
-  };
-
   // --- Habits handlers ---
   const handleCreateHabit = async (draft: CreateHabitDraft) => {
     await safeRun(async () => {
@@ -967,17 +968,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     () => sortTasksByPriority(getActiveTasks(tasksStore.tasks)).slice(0, 5),
     [tasksStore.tasks],
   );
-  const totalActiveTasks = useMemo(
-    () => getActiveTasks(tasksStore.tasks).length,
-    [tasksStore.tasks],
-  );
-  const doneHabitsTodayCount = useMemo(
-    () =>
-      visibleHabitsSorted.filter((h) =>
-        Boolean(habitsStore.checkins[h.id]?.[todayStr]?.done),
-      ).length,
-    [visibleHabitsSorted, habitsStore.checkins, todayStr],
-  );
 
   const noteCardPrefs = useMemo<NoteCardDisplayPrefs>(
     () => ({
@@ -1054,183 +1044,287 @@ export const HomePage: React.FC<HomePageProps> = ({
     return vars as React.CSSProperties;
   }, [effectiveTheme, settings.followEditorFont, editorFontFamily]);
 
+  const doneHabitsOverviewCount = useMemo(
+    () =>
+      visibleHabitsSorted.filter((h) =>
+        Boolean(habitsStore.checkins[h.id]?.[todayStr]?.done),
+      ).length,
+    [visibleHabitsSorted, habitsStore.checkins, todayStr],
+  );
+  const overviewHabitPct =
+    visibleHabitsSorted.length > 0
+      ? Math.round((doneHabitsOverviewCount / visibleHabitsSorted.length) * 100)
+      : 0;
+
   return (
     <div
+      ref={setRootEl}
       data-sph-theme-mode={effectiveTheme.mode}
       className={`sph-root ${settings.followEditorFont ? '' : 'sph-font-ui-only'}`}
       style={rootStyle}
     >
-      {/* Top Minimal Editorial Navigation Bar */}
-      <nav className="sph-nav-bar">
-        <div className="sph-shell flex items-center justify-between gap-4">
-          <div className="sph-nav-tabs" role="tablist" aria-label="个人主页功能页签">
+      {/* Multi-orb Aurora Mesh Gradient Backdrop */}
+      <div className="sph-aurora-backdrop" aria-hidden="true" />
+
+      {/* Top-Center Auto-Collapsing Floating Glass Capsule */}
+      <nav className="sph-nav-bar" aria-label="顶部悬浮导航">
+        <div
+          className="sph-nav-tabs"
+          data-expanded={dockExpanded ? 'true' : 'false'}
+          onMouseEnter={openNavDock}
+          onMouseLeave={scheduleCloseNavDock}
+          onFocus={(e) => {
+            try {
+              if (e.target.matches(':focus-visible')) openNavDock();
+            } catch {
+              openNavDock();
+            }
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDockExpanded(false);
+            }
+          }}
+        >
+          <div className="sph-nav-tablist" role="tablist" aria-label="个人主页功能页签">
             {SUB_TABS.map((tab) => {
               const Icon = tab.icon;
+              const isSelected = activeSubTab === tab.key;
               return (
                 <button
                   key={tab.key}
                   type="button"
                   role="tab"
-                  aria-selected={activeSubTab === tab.key}
-                  onClick={() => setActiveSubTab(tab.key)}
+                  aria-selected={isSelected}
+                  onClick={(e) => {
+                    if (!dockExpanded && isSelected) {
+                      openNavDock();
+                      return;
+                    }
+                    setActiveSubTab(tab.key);
+                    if (e.detail > 0) {
+                      e.currentTarget.blur();
+                      setDockExpanded(false);
+                    }
+                  }}
                   className="sph-nav-tab"
                 >
-                  <Icon size={15} />
+                  <Icon size={14} strokeWidth={1.75} />
                   <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <span className="sph-dock-chevron" aria-hidden="true">
+            <ChevronDown size={13} strokeWidth={2} />
+          </span>
+
+          <span className="sph-dock-divider" aria-hidden="true" />
+
+          <div className="sph-dock-utils">
             <button
               type="button"
-              className="sph-btn-ghost px-2.5 py-1.5 text-xs"
+              className="sph-btn-ghost !px-2.5 !py-1.5 text-xs whitespace-nowrap"
               aria-label="打开主题配色"
-              onClick={() => setThemeStudioOpen(true)}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setDockExpanded(false);
+                setThemeStudioOpen(true);
+              }}
             >
-              <Palette size={13} />
+              <Palette size={13} strokeWidth={1.75} />
               <span className="hidden sm:inline">主题</span>
             </button>
             <button
               type="button"
-              className="sph-btn-ghost px-2.5 py-1.5 text-xs"
+              className="sph-btn-ghost !px-2.5 !py-1.5 text-xs whitespace-nowrap"
               aria-label="刷新主页"
               disabled={refreshing}
-              onClick={() => void bootstrapAll()}
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur();
+                void bootstrapAll();
+              }}
             >
-              <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+              <RefreshCw size={13} strokeWidth={1.75} className={refreshing ? 'animate-spin' : ''} />
               <span className="hidden sm:inline">刷新</span>
             </button>
             <button
               type="button"
-              className="sph-btn-ghost px-2.5 py-1.5 text-xs"
+              className="sph-btn-ghost !px-2.5 !py-1.5 text-xs whitespace-nowrap"
               aria-label="打开设置"
-              onClick={() => setSettingsOpen(true)}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setDockExpanded(false);
+                setSettingsOpen(true);
+              }}
             >
-              <Settings size={13} />
+              <Settings size={13} strokeWidth={1.75} />
               <span className="hidden sm:inline">设置</span>
             </button>
           </div>
         </div>
       </nav>
 
-      {/* Main Content Container */}
-      <main className="sph-shell sph-main-container pt-4 pb-6 sm:pt-5 sm:pb-7 flex flex-col gap-7">
-        {errorBanner && (
-          <div
-            className="rounded-xl px-4 py-3 text-xs flex items-center justify-between gap-2"
-            style={{
-              backgroundColor:
-                effectiveTheme.mode === 'dark'
-                  ? 'rgba(244, 63, 94, 0.16)'
-                  : 'rgba(190, 18, 60, 0.08)',
-              border:
-                effectiveTheme.mode === 'dark'
-                  ? '1px solid rgba(251, 113, 133, 0.35)'
-                  : '1px solid rgba(190, 18, 60, 0.22)',
-              color: effectiveTheme.mode === 'dark' ? '#fda4af' : '#be123c',
-            }}
-          >
-            <span>{errorBanner}</span>
-            <button
-              type="button"
-              className="text-xs font-medium"
-              style={{ color: effectiveTheme.mode === 'dark' ? '#fda4af' : '#be123c' }}
-              onClick={() => setErrorBanner(null)}
+      {/* Primary Scrollable Viewport Stage */}
+      <div className={`sph-scroll-stage ${activeSubTab === 'journal' ? 'sph-scroll-stage-fit' : ''}`}>
+        <main
+          className={`sph-shell sph-main-container sph-main-stage ${
+            activeSubTab === 'journal' ? 'sph-main-stage-fit gap-3' : 'gap-6'
+          } flex flex-col`}
+        >
+          {errorBanner && (
+            <div
+              className="rounded-full px-5 py-2.5 text-xs flex items-center justify-between gap-2"
+              style={{
+                backgroundColor:
+                  effectiveTheme.mode === 'dark'
+                    ? 'rgba(244, 63, 94, 0.16)'
+                    : 'rgba(190, 18, 60, 0.08)',
+                border:
+                  effectiveTheme.mode === 'dark'
+                    ? '1px solid rgba(251, 113, 133, 0.35)'
+                    : '1px solid rgba(190, 18, 60, 0.22)',
+                color: effectiveTheme.mode === 'dark' ? '#fda4af' : '#be123c',
+              }}
             >
-              关闭
-            </button>
-          </div>
-        )}
+              <span>{errorBanner}</span>
+              <button
+                type="button"
+                className="text-xs font-medium"
+                style={{ color: effectiveTheme.mode === 'dark' ? '#fda4af' : '#be123c' }}
+                onClick={() => setErrorBanner(null)}
+              >
+                关闭
+              </button>
+            </div>
+          )}
 
-        {/* TAB 1: OVERVIEW */}
-        {activeSubTab === 'overview' && (
-          <>
-            {/* Editorial Greeting Header */}
-            <header className="flex flex-wrap items-end justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <p
-                  className="text-[12.5px] tracking-[0.06em]"
-                  style={{ color: 'var(--sph-subtle)' }}
-                >
-                  {formatChineseDateHeader(todayStr)}
-                </p>
-                <h1 className="text-[32px] sm:text-[36px] font-medium tracking-[0.03em] leading-tight">
-                  {getGreeting()}
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--sph-muted)' }}>
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab('plan')}
-                  className="sph-btn !rounded-full px-4 py-2 sph-num-font"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{
-                      backgroundColor: 'var(--sph-accent)',
-                      boxShadow: '0 0 0 3px var(--sph-accent-soft)',
-                    }}
-                  />
-                  <span>
-                    今日习惯 {doneHabitsTodayCount}/{visibleHabitsSorted.length} · 待办 {totalActiveTasks} 项
-                  </span>
-                </button>
-              </div>
-            </header>
-
-            {/* Editorial Stat Strip + Full-Width Heatmap */}
-            <StatsHeatmapCard
-              stats={stats}
-              heatmap={heatmapData.days}
-              totalBlocksInYear={heatmapData.totalBlocks}
-              activeDaysInYear={heatmapData.activeDays}
-              year={heatmapYear}
-              showHeatmap={settings.showHeatmap}
-              weekStartDay={settings.weekStartDay}
-              onChangeYear={(y) => void handleChangeHeatmapYear(y)}
-              onToggleHeatmap={() => void handlePatchSettings({ showHeatmap: !settings.showHeatmap })}
-              onClickDate={(d) => void handleClickDiaryDate(d)}
-            />
-
-            {/* Focus Row: Left Today's Journal + Right Today's Rhythm Snapshot */}
-            <div className="sph-bento-grid">
-              <div className="sph-bento-col-left h-full">
-                <div className="sph-order-today h-full">
-                  <TodayDailyNoteCard
-                    todayStr={todayStr}
-                    dailyNote={todayDailyNote}
-                    loading={todayLoading}
-                    mountProtyle={mountProtyle}
-                    refreshNonce={protyleRefreshNonce}
-                    onOpenDoc={openDoc}
-                    onCreateToday={() => void handleClickDiaryDate(todayStr)}
-                  />
+          {/* TAB 1: OVERVIEW (Action-First Editorial Bento Studio) */}
+          {activeSubTab === 'overview' && (
+            <>
+              {/* Editorial Greeting Header + Right 4 Stat Badges */}
+              <header className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <p className="sph-editorial-eyebrow">
+                    PERSONAL STUDIO · {formatChineseDateHeader(todayStr)}
+                  </p>
+                  <h1 className="sph-editorial-title">{getGreeting()}</h1>
                 </div>
-              </div>
 
-              <div className="sph-bento-col-right h-full">
-                <section className="flex flex-col gap-3 h-full">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-[16px] font-medium tracking-wide">今日节奏</h2>
+                <div className="flex flex-wrap items-center gap-2 max-w-full" aria-label="知识库概览指标">
                     <button
                       type="button"
-                      className="sph-btn-ghost px-2 py-1 text-xs"
-                      onClick={() => setActiveSubTab('plan')}
+                      onClick={() => setActiveSubTab('notes')}
+                      title="文档总数 · 点击进入笔记"
+                      className="sph-stat-badge sph-stat-badge-interactive"
                     >
-                      <span>管理全部</span>
-                      <ArrowRight size={13} />
+                      <FileText size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--sph-accent)', opacity: 0.9 }} />
+                      <span style={{ color: 'var(--sph-muted)' }}>文档</span>
+                      <span className="sph-num-font text-[13px] font-bold" style={{ color: 'var(--sph-text)' }}>
+                        {stats.totalDocs.toLocaleString()}
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>篇</span>
                     </button>
-                  </div>
 
-                  <div className="sph-panel p-5 sm:p-6 flex flex-col gap-5 flex-1">
-                    {/* Quick Habits Strip */}
-                    <div className="flex flex-col gap-2.5">
-                      <div className="text-xs" style={{ color: 'var(--sph-subtle)' }}>
-                        习惯打卡
+                    <div
+                      title={`累计 ${stats.totalWords.toLocaleString()} 字 · 共 ${stats.totalBlocks.toLocaleString()} 块`}
+                      className="sph-stat-badge"
+                    >
+                      <Feather size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--sph-accent)', opacity: 0.9 }} />
+                      <span style={{ color: 'var(--sph-muted)' }}>字数</span>
+                      <span className="sph-num-font text-[13px] font-bold" style={{ color: 'var(--sph-text)' }}>
+                        {formatCompactWords(stats.totalWords)}
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>字</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('notes')}
+                      title="近 7 日活跃更新 · 点击查看最近笔记"
+                      className="sph-stat-badge sph-stat-badge-interactive"
+                    >
+                      <Activity size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--sph-accent)', opacity: 0.9 }} />
+                      <span style={{ color: 'var(--sph-muted)' }}>近7日</span>
+                      <span className="sph-num-font text-[13px] font-bold" style={{ color: 'var(--sph-text)' }}>
+                        {String(stats.recent7DaysDocs)}
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>篇</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('journal')}
+                      title="今年日记天数 · 点击进入日记与日历"
+                      className="sph-stat-badge sph-stat-badge-interactive"
+                    >
+                      <Calendar size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--sph-accent)', opacity: 0.9 }} />
+                      <span style={{ color: 'var(--sph-muted)' }}>今年日记</span>
+                      <span className="sph-num-font text-[13px] font-bold" style={{ color: 'var(--sph-text)' }}>
+                        {String(stats.yearDiaryDays)}
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>天</span>
+                    </button>
+                </div>
+              </header>
+
+              {/* Bento Row 1: Action-First Today Journal + Today's Rhythm */}
+              <div className="sph-bento-grid">
+                <div className="sph-bento-col-left h-full">
+                  <div className="sph-order-today h-full">
+                    <TodayDailyNoteCard
+                      todayStr={todayStr}
+                      dailyNote={todayDailyNote}
+                      loading={todayLoading}
+                      mountProtyle={mountProtyle}
+                      refreshNonce={protyleRefreshNonce}
+                      onOpenDoc={openDoc}
+                      onCreateToday={() => void handleClickDiaryDate(todayStr)}
+                    />
+                  </div>
+                </div>
+
+                <div className="sph-bento-col-right h-full">
+                  <section className="sph-panel p-5 sm:p-6 flex flex-col gap-5 h-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="sph-editorial-eyebrow">TODAY&apos;S RHYTHM</span>
+                        <h2 className="sph-editorial-section-title">今日节奏</h2>
                       </div>
+                      <button
+                        type="button"
+                        className="sph-btn !px-3 !py-1.5 text-xs shrink-0"
+                        onClick={() => setActiveSubTab('plan')}
+                      >
+                        <span>管理全部</span>
+                        <ArrowRight size={13} strokeWidth={1.75} />
+                      </button>
+                    </div>
+
+                    {/* Quick Habits Strip + Slim Progress Anchor */}
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between text-xs" style={{ color: 'var(--sph-subtle)' }}>
+                        <span>习惯打卡</span>
+                        {visibleHabitsSorted.length > 0 && (
+                          <span className="sph-num-font font-medium" style={{ color: 'var(--sph-muted)' }}>
+                            {doneHabitsOverviewCount}/{visibleHabitsSorted.length} · {overviewHabitPct}%
+                          </span>
+                        )}
+                      </div>
+
+                      {visibleHabitsSorted.length > 0 && (
+                        <div className="sph-well h-1.5 w-full rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${overviewHabitPct}%`,
+                              backgroundColor: 'var(--sph-anchor)',
+                            }}
+                          />
+                        </div>
+                      )}
+
                       {visibleHabitsSorted.length === 0 ? (
                         <div className="text-xs" style={{ color: 'var(--sph-muted)' }}>
                           还没有设置习惯，去「计划与习惯」添加一个吧。
@@ -1248,10 +1342,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                                 style={
                                   done
                                     ? {
-                                        background: `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, ${h.color}) 0%, ${h.color} 100%)`,
+                                        background: h.color,
                                         color: '#ffffff',
-                                        borderColor: h.color,
-                                        boxShadow: `0 6px 16px -6px color-mix(in oklab, ${h.color} 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28)`,
+                                        borderColor: 'transparent',
+                                        boxShadow: `0 8px 20px -6px color-mix(in oklab, ${h.color} 55%, transparent)`,
                                       }
                                     : undefined
                                 }
@@ -1274,7 +1368,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                     {/* Quick Priority Tasks */}
                     <div
-                      className="flex flex-col gap-1 pt-3.5"
+                      className="flex flex-col gap-1.5 pt-4 mt-auto"
                       style={{ borderTop: '1px solid var(--sph-hairline)' }}
                     >
                       <div className="text-xs pb-1" style={{ color: 'var(--sph-subtle)' }}>
@@ -1290,23 +1384,26 @@ export const HomePage: React.FC<HomePageProps> = ({
                           return (
                             <div
                               key={t.id}
-                              className="flex items-center gap-2.5 px-2.5 py-2 -mx-2.5 rounded-xl text-[13.5px] transition-colors"
+                              className="flex items-center gap-2.5 px-2.5 py-2 -mx-2.5 rounded-full text-[13.5px] transition-colors hover:bg-[var(--sph-hover)]"
                             >
                               <button
                                 type="button"
                                 aria-label={`完成任务 ${t.title}`}
                                 onClick={() => void handleToggleTaskComplete(t.id)}
-                                className="w-4 h-4 rounded-[5px] shrink-0 flex items-center justify-center"
+                                className="w-[18px] h-[18px] rounded-full shrink-0 flex items-center justify-center transition-all hover:scale-105"
                                 style={{
                                   border: '1.5px solid var(--sph-border-strong)',
                                   background: 'var(--sph-surface-well)',
-                                  boxShadow: 'var(--sph-shadow-inset)',
                                 }}
                               />
                               <span
-                                className="px-1.5 py-0.5 rounded-md text-[10.5px] shrink-0"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium shrink-0"
                                 style={{ backgroundColor: pm.bg, color: pm.color }}
                               >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: pm.color }}
+                                />
                                 {pm.label}
                               </span>
                               <button
@@ -1323,7 +1420,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                                   aria-label={`打开关联笔记 ${t.linkedDocTitle || t.title}`}
                                   title={t.linkedDocTitle || '打开关联笔记'}
                                   onClick={() => openDoc(t.linkedDocId!)}
-                                  className="p-1 rounded-md shrink-0 hover:opacity-80"
+                                  className="p-1 rounded-full shrink-0 hover:opacity-80"
                                   style={{ color: 'var(--sph-accent)' }}
                                 >
                                   <ExternalLink size={12} />
@@ -1334,246 +1431,159 @@ export const HomePage: React.FC<HomePageProps> = ({
                         })
                       )}
                     </div>
-                  </div>
-                </section>
-              </div>
-            </div>
-
-            {/* Selected Recent Notes Gallery */}
-            <section className="flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-baseline gap-2.5">
-                  <h2 className="text-[16px] font-medium tracking-wide">近期笔记</h2>
-                  <span className="text-xs" style={{ color: 'var(--sph-subtle)' }}>
-                    {recentTab === 'modified' ? '按最近修改排序' : '按最近阅读排序'}
-                  </span>
+                  </section>
                 </div>
-                <button
-                  type="button"
-                  className="sph-btn-ghost px-2 py-1 text-xs"
-                  onClick={() => setActiveSubTab('notes')}
-                >
-                  <span>进入全部笔记</span>
-                  <ArrowRight size={13} />
-                </button>
               </div>
 
-              {recentItems.length === 0 ? (
-                <div className="sph-panel py-8 text-center text-xs" style={{ color: 'var(--sph-muted)' }}>
-                  暂无近期笔记
-                </div>
-              ) : (
-                <div className="sph-overview-notes-grid">
-                  {recentItems.slice(0, 6).map((doc) => {
-                    const clampClass =
-                      noteCardPrefs.previewLines > 0
-                        ? `sph-line-clamp-${Math.max(1, Math.min(5, Math.round(noteCardPrefs.previewLines)))}`
-                        : '';
-                    const ovSnippetClass = [
-                      clampClass,
-                      noteCardPrefs.snippetJustify ? 'sph-snippet-justify' : '',
-                      noteCardPrefs.snippetIndent ? 'sph-snippet-indent' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ');
-                    return (
-                      <article
-                        key={doc.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => openDoc(doc.id)}
-                        onKeyDown={(e) => {
-                          if (e.target !== e.currentTarget) return;
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            openDoc(doc.id);
-                          }
-                        }}
-                        className="sph-doc-card p-4 sm:p-5 flex gap-4 cursor-pointer"
-                      >
-                        <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
-                          <div>
-                            <div className="flex items-center gap-1.5 text-[15.5px] font-medium leading-snug">
-                              {doc.icon?.type === 'emoji' ? (
-                                <span className="text-sm shrink-0">{doc.icon.value}</span>
-                              ) : doc.icon?.type === 'image' && !failedOverviewIcons.has(doc.id) ? (
-                                <img
-                                  src={doc.icon.value}
-                                  alt=""
-                                  onError={() =>
-                                    setFailedOverviewIcons((prev) => new Set(prev).add(doc.id))
-                                  }
-                                  className="w-4 h-4 rounded-sm object-contain shrink-0"
-                                />
-                              ) : null}
-                              <span className="truncate">{doc.title}</span>
-                            </div>
-                            {noteCardPrefs.previewLines > 0 && doc.snippet && (
-                              <p
-                                className={`text-[13.5px] mt-1.5 leading-relaxed ${ovSnippetClass}`}
-                                style={{ color: 'var(--sph-muted)' }}
-                              >
-                                {doc.snippet}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex items-center flex-wrap gap-1.5 text-[11.5px]" style={{ color: 'var(--sph-subtle)' }}>
-                            {doc.notebookName && <span>{doc.notebookName}</span>}
-                            {noteCardPrefs.showTags &&
-                              doc.tags.slice(0, 2).map((tag) => (
-                                <button
-                                  key={tag}
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleJumpToTagFilter(tag);
-                                  }}
-                                  className="sph-tag-pill"
-                                >
-                                  #{tag}
-                                </button>
-                              ))}
-                            <span className="ml-auto sph-num-font shrink-0">
-                              {formatRelativeTime(doc.readAtMs ?? doc.updatedAtMs, Date.now())}
-                            </span>
-                          </div>
-                        </div>
-                        {noteCardPrefs.showThumbnail &&
-                          doc.thumbnailUrl &&
-                          !failedOverviewThumbs.has(doc.id) && (
-                            <div
-                              className="w-20 h-20 rounded-[14px] overflow-hidden shrink-0 self-center"
-                              style={{
-                                border: '1px solid var(--sph-hairline)',
-                                boxShadow: 'var(--sph-shadow-btn)',
-                              }}
-                            >
-                              <img
-                                src={doc.thumbnailUrl}
-                                alt={doc.title}
-                                loading="lazy"
-                                onError={() =>
-                                  setFailedOverviewThumbs((prev) => new Set(prev).add(doc.id))
-                                }
-                                className="sph-doc-thumb w-full h-full object-cover"
-                              />
-                            </div>
-                          )}
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </>
-        )}
-
-        {/* TAB 2: NOTES (Notebook Navigator Dual-Pane Studio) */}
-        {activeSubTab === 'notes' && (
-          <div className="flex flex-col gap-6">
-            <RecentDocsCard
-              navigatorMode
-              viewMode={settings.recentViewMode ?? 'list'}
-              onChangeViewMode={(mode) => void handlePatchSettings({ recentViewMode: mode })}
-              displayPrefs={noteCardPrefs}
-              onChangeDisplayPrefs={handleChangeNoteCardPrefs}
-              activeTab={recentTab}
-              onChangeTab={(tab) => void handleChangeRecentTab(tab)}
-              items={recentItems}
-              hasMore={recentHasMore}
-              loading={recentLoading}
-              hideDailyNotes={settings.hideDailyNotesInRecent}
-              onToggleHideDailyNotes={() => void handleToggleHideDailyNotes()}
-              hiddenNotebookIds={settings.hiddenRecentNotebookIds ?? []}
-              hiddenIdsCount={(settings.hiddenRecentIds ?? []).length}
-              onToggleHiddenNotebook={(nbId) => void handleToggleHiddenNotebook(nbId)}
-              onOpenHiddenIdsSettings={() => setSettingsOpen(true)}
-              diaryNotebookId={activeDiaryNotebookId}
-              notebookId={recentNotebookId}
-              notebooks={notebooks}
-              onChangeNotebook={(nbId) => void handleChangeRecentNotebook(nbId)}
-              keyword={recentKeyword}
-              onChangeKeyword={(kw) => handleChangeRecentKeyword(kw)}
-              onLoadMore={() =>
-                void loadRecentDocs(
-                  recentTab,
-                  notebooks,
-                  recentReadsStore,
-                  settings.hideDailyNotesInRecent,
-                  settings.hiddenRecentNotebookIds ?? [],
-                  settings.hiddenRecentIds ?? [],
-                  recentNotebookId,
-                  recentKeyword,
-                  recentOffset + PAGE_SIZE,
-                  true,
-                )
-              }
-              onOpenDoc={openDoc}
-            />
-          </div>
-        )}
-
-        {/* TAB 3: JOURNAL & CALENDAR (100% Full-Width Desktop Calendar Board) */}
-        {activeSubTab === 'journal' && (
-          <FullCalendarBoard
-            year={calYear}
-            month={calMonth}
-            todayStr={todayStr}
-            weekStartDay={settings.weekStartDay}
-            showTodoBadge={settings.showDiaryTodoBadge}
-            daysMap={calendarDays}
-            notebooks={notebooks}
-            activeNotebookId={activeDiaryNotebookId}
-            habits={nonDeletedHabitsSorted}
-            checkins={habitsStore.checkins}
-            tasks={tasksStore.tasks}
-            disableEscape={Boolean(
-              activeHabitId || docPickerTarget || settingsOpen || themeStudioOpen,
-            )}
-            onChangeMonth={(y, m) => void handleChangeCalendarMonth(y, m)}
-            onSelectNotebook={(nbId) => void handleSelectDiaryNotebook(nbId)}
-            onOpenOrCreateDiary={(d) => void handleClickDiaryDate(d)}
-            onJumpToday={() => void handleChangeCalendarMonth(currentYear, currentMonth)}
-            onToggleHabitDate={(id, d) => void handleToggleHabitDate(id, d)}
-            onToggleTaskComplete={(id) => void handleToggleTaskComplete(id)}
-            onOpenHabitDetail={(id) => setActiveHabitId(id)}
-            onOpenDoc={openDoc}
-            onManagePlan={() => setActiveSubTab('plan')}
-          />
-        )}
-
-        {/* TAB 4: PLAN & HABITS */}
-        {activeSubTab === 'plan' && (
-          <div className="flex flex-col gap-6">
-            <div className="sph-plan-split">
-              <HabitCard
-                habits={habitsStore.habits}
-                checkins={habitsStore.checkins}
-                todayStr={todayStr}
+              {/* Bento Row 2: Full-Width Writing Footprint Glass Bento */}
+              <StatsHeatmapCard
+                stats={stats}
+                heatmap={heatmapData.days}
+                totalBlocksInYear={heatmapData.totalBlocks}
+                activeDaysInYear={heatmapData.activeDays}
+                year={heatmapYear}
+                showHeatmap={settings.showHeatmap}
                 weekStartDay={settings.weekStartDay}
-                onToggleToday={(id) => void handleToggleHabitToday(id)}
-                onUpdateTodayDuration={(id, mins) => void handleUpdateHabitTodayDuration(id, mins)}
-                onOpenDetail={(id) => setActiveHabitId(id)}
-                onCreateHabit={(draft) => void handleCreateHabit(draft)}
-                onRestoreHabit={(id) => void handleRestoreHabit(id)}
+                hideStats
+                onChangeYear={(y) => void handleChangeHeatmapYear(y)}
+                onToggleHeatmap={() => void handlePatchSettings({ showHeatmap: !settings.showHeatmap })}
+                onClickDate={(d) => void handleClickDiaryDate(d)}
               />
+            </>
+          )}
 
-              <TaskCard
-                tasks={tasksStore.tasks}
-                categories={tasksStore.categories}
-                onCreateTask={(title, pr, cat) => void handleCreateTask(title, pr, cat)}
-                onToggleComplete={(id) => void handleToggleTaskComplete(id)}
-                onUpdateTask={(id, patch) => void handleUpdateTask(id, patch)}
-                onDeleteTask={(id) => void handleDeleteTask(id)}
-                onClearCompleted={(catId) => void handleClearCompletedTasks(catId)}
-                onSaveCategories={(cats) => void handleSaveCategories(cats)}
-                onPickDoc={(id) => setDocPickerTarget({ kind: 'task', id })}
+          {/* TAB 2: NOTES (Glass Notebook Navigator Studio) */}
+          {activeSubTab === 'notes' && (
+            <div className="flex flex-col gap-5">
+              <header className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                  <span className="sph-editorial-eyebrow">KNOWLEDGE ARCHIVE</span>
+                  <div className="flex flex-wrap items-baseline gap-3">
+                    <h1 className="sph-editorial-title">笔记</h1>
+                    <span className="text-xs" style={{ color: 'var(--sph-muted)' }}>
+                      {recentTab === 'modified' ? '最近改过' : '最近读过'}
+                    </span>
+                  </div>
+                </div>
+              </header>
+
+              <RecentDocsCard
+                navigatorMode
+                viewMode={settings.recentViewMode ?? 'list'}
+                onChangeViewMode={(mode) => void handlePatchSettings({ recentViewMode: mode })}
+                displayPrefs={noteCardPrefs}
+                onChangeDisplayPrefs={handleChangeNoteCardPrefs}
+                activeTab={recentTab}
+                onChangeTab={(tab) => void handleChangeRecentTab(tab)}
+                items={recentItems}
+                hasMore={recentHasMore}
+                loading={recentLoading}
+                hideDailyNotes={settings.hideDailyNotesInRecent}
+                onToggleHideDailyNotes={() => void handleToggleHideDailyNotes()}
+                hiddenNotebookIds={settings.hiddenRecentNotebookIds ?? []}
+                hiddenIdsCount={(settings.hiddenRecentIds ?? []).length}
+                onToggleHiddenNotebook={(nbId) => void handleToggleHiddenNotebook(nbId)}
+                onOpenHiddenIdsSettings={() => setSettingsOpen(true)}
+                diaryNotebookId={activeDiaryNotebookId}
+                notebookId={recentNotebookId}
+                notebooks={notebooks}
+                onChangeNotebook={(nbId) => void handleChangeRecentNotebook(nbId)}
+                keyword={recentKeyword}
+                onChangeKeyword={(kw) => handleChangeRecentKeyword(kw)}
+                onLoadMore={() =>
+                  void loadRecentDocs(
+                    recentTab,
+                    notebooks,
+                    recentReadsStore,
+                    settings.hideDailyNotesInRecent,
+                    settings.hiddenRecentNotebookIds ?? [],
+                    settings.hiddenRecentIds ?? [],
+                    recentNotebookId,
+                    recentKeyword,
+                    recentOffset + PAGE_SIZE,
+                    true,
+                  )
+                }
                 onOpenDoc={openDoc}
               />
             </div>
-          </div>
-        )}
-      </main>
+          )}
+
+          {/* TAB 3: JOURNAL & CALENDAR (Single-Layer Frosted Glass Calendar Board) */}
+          {activeSubTab === 'journal' && (
+            <FullCalendarBoard
+              year={calYear}
+              month={calMonth}
+              todayStr={todayStr}
+              weekStartDay={settings.weekStartDay}
+              showTodoBadge={settings.showDiaryTodoBadge}
+              daysMap={calendarDays}
+              notebooks={notebooks}
+              activeNotebookId={activeDiaryNotebookId}
+              habits={nonDeletedHabitsSorted}
+              checkins={habitsStore.checkins}
+              tasks={tasksStore.tasks}
+              portalContainer={rootEl}
+              disableEscape={Boolean(
+                activeHabitId || docPickerTarget || settingsOpen || themeStudioOpen,
+              )}
+              onChangeMonth={(y, m) => void handleChangeCalendarMonth(y, m)}
+              onSelectNotebook={(nbId) => void handleSelectDiaryNotebook(nbId)}
+              onOpenOrCreateDiary={(d) => void handleClickDiaryDate(d)}
+              onJumpToday={() => void handleChangeCalendarMonth(currentYear, currentMonth)}
+              onToggleHabitDate={(id, d) => void handleToggleHabitDate(id, d)}
+              onToggleTaskComplete={(id) => void handleToggleTaskComplete(id)}
+              onOpenHabitDetail={(id) => setActiveHabitId(id)}
+              onOpenDoc={openDoc}
+              onManagePlan={() => setActiveSubTab('plan')}
+            />
+          )}
+
+          {/* TAB 4: PLAN & HABITS */}
+          {activeSubTab === 'plan' && (
+            <div className="flex flex-col gap-5">
+              <header className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                  <span className="sph-editorial-eyebrow">DAILY RHYTHM &amp; PLAN</span>
+                  <div className="flex flex-wrap items-baseline gap-3">
+                    <h1 className="sph-editorial-title">计划与习惯</h1>
+                    <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
+                      今日习惯 {doneHabitsOverviewCount}/{visibleHabitsSorted.length} · 待办 {getActiveTasks(tasksStore.tasks).length} 项
+                    </span>
+                  </div>
+                </div>
+              </header>
+
+              <div className="sph-plan-split">
+                <HabitCard
+                  habits={habitsStore.habits}
+                  checkins={habitsStore.checkins}
+                  todayStr={todayStr}
+                  weekStartDay={settings.weekStartDay}
+                  onToggleToday={(id) => void handleToggleHabitToday(id)}
+                  onUpdateTodayDuration={(id, mins) => void handleUpdateHabitTodayDuration(id, mins)}
+                  onOpenDetail={(id) => setActiveHabitId(id)}
+                  onCreateHabit={(draft) => void handleCreateHabit(draft)}
+                  onRestoreHabit={(id) => void handleRestoreHabit(id)}
+                />
+
+                <TaskCard
+                  tasks={tasksStore.tasks}
+                  categories={tasksStore.categories}
+                  onCreateTask={(title, pr, cat) => void handleCreateTask(title, pr, cat)}
+                  onToggleComplete={(id) => void handleToggleTaskComplete(id)}
+                  onUpdateTask={(id, patch) => void handleUpdateTask(id, patch)}
+                  onDeleteTask={(id) => void handleDeleteTask(id)}
+                  onClearCompleted={(catId) => void handleClearCompletedTasks(catId)}
+                  onSaveCategories={(cats) => void handleSaveCategories(cats)}
+                  onPickDoc={(id) => setDocPickerTarget({ kind: 'task', id })}
+                  onOpenDoc={openDoc}
+                />
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
 
       {activeHabit && (
         <HabitDetailModal

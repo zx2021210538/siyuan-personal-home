@@ -3,7 +3,8 @@ import { Check, Moon, Palette, Pencil, Plus, Sun, Trash2, X } from 'lucide-react
 import {
   BUILTIN_DARK_THEMES,
   BUILTIN_LIGHT_THEMES,
-  getContrastForeground,
+  DEFAULT_THEME_ID,
+  deriveAuroraOrbs,
   normalizeHexColor,
 } from '../domain/themes';
 import type { HomeThemeColors, HomeThemeMode, HomeThemePreset } from '../domain/types';
@@ -141,7 +142,10 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
   const renderSwatchCard = (theme: HomeThemePreset, allowManage = false) => {
     const isActive = !editorOpen && activeTheme.id === theme.id;
     const c = theme.colors;
-    const accentFg = getContrastForeground(c.accent);
+    const isDark = theme.mode === 'dark';
+    const [orb1, orb2, orb3] = deriveAuroraOrbs(theme);
+    const anchorBg = isDark ? '#F3F5FA' : c.text;
+    const anchorFg = isDark ? '#12151C' : '#FFFFFF';
 
     return (
       <div
@@ -156,6 +160,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
           onSelectTheme(theme.id);
         }}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onPreviewTheme(null);
@@ -166,19 +171,19 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
         }}
         className="sph-doc-card p-3.5 flex flex-col gap-2.5 cursor-pointer text-left"
         style={{
-          border: `1.5px solid ${isActive ? 'var(--sph-accent)' : 'var(--sph-border-luminous)'}`,
+          border: `1.5px solid ${isActive ? 'var(--sph-anchor)' : 'var(--sph-glass-border)'}`,
           boxShadow: isActive
-            ? '0 0 0 1px var(--sph-accent), var(--sph-shadow-card)'
+            ? '0 0 0 1px var(--sph-anchor), var(--sph-shadow-card)'
             : undefined,
         }}
       >
-        {/* Mini visual theme preview */}
+        {/* Mini visual Aurora Glass theme preview */}
         <div
-          className="rounded-xl p-2.5 flex flex-col gap-2"
+          className="rounded-2xl p-2.5 flex flex-col gap-2"
           style={{
             backgroundColor: c.canvas,
-            border: `1px solid color-mix(in oklab, ${c.text} 12%, transparent)`,
-            boxShadow: `inset 0 1px 4px color-mix(in oklab, ${c.text} 7%, transparent)`,
+            backgroundImage: `radial-gradient(circle at 14% 12%, color-mix(in oklab, ${orb1} 44%, transparent) 0%, transparent 56%), radial-gradient(circle at 90% 18%, color-mix(in oklab, ${orb2} 38%, transparent) 0%, transparent 52%), radial-gradient(circle at 52% 96%, color-mix(in oklab, ${orb3} 32%, transparent) 0%, transparent 58%)`,
+            border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.75)'}`,
           }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -188,23 +193,26 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                 style={{ backgroundColor: c.accent }}
               />
               <span
-                className="text-[11px] font-medium"
+                className="text-[11px] font-semibold"
                 style={{ color: c.text }}
               >
                 静谧书房
               </span>
             </div>
             <span
-              className="px-1.5 py-0.5 rounded text-[9px] font-medium"
-              style={{ backgroundColor: c.accent, color: accentFg }}
+              className="px-2 py-0.5 rounded-full text-[9px] font-semibold"
+              style={{ backgroundColor: anchorBg, color: anchorFg }}
             >
               总览
             </span>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             <div
-              className="rounded-md p-1.5 flex flex-col gap-1"
-              style={{ backgroundColor: c.surface }}
+              className="rounded-xl p-1.5 flex flex-col gap-1"
+              style={{
+                backgroundColor: `color-mix(in oklab, ${c.surface} 72%, transparent)`,
+                border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.82)'}`,
+              }}
             >
               <span
                 className="h-1.5 w-10 rounded-full"
@@ -216,8 +224,11 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
               />
             </div>
             <div
-              className="rounded-md p-1.5 flex items-center gap-1"
-              style={{ backgroundColor: c.wash }}
+              className="rounded-xl p-1.5 flex items-center gap-1"
+              style={{
+                backgroundColor: `color-mix(in oklab, ${c.surface} 60%, transparent)`,
+                border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.7)'}`,
+              }}
             >
               {[0.25, 0.5, 0.75, 1].map((op) => (
                 <span
@@ -235,10 +246,21 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[13px] font-medium truncate">
               <span className="truncate">{theme.name}</span>
+              {theme.id === DEFAULT_THEME_ID && (
+                <span
+                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0"
+                  style={{
+                    backgroundColor: 'var(--sph-surface-well)',
+                    color: 'var(--sph-muted)',
+                  }}
+                >
+                  默认
+                </span>
+              )}
               {isActive && (
                 <span
                   className="w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: 'var(--sph-accent)', color: 'var(--sph-accent-fg)' }}
+                  style={{ backgroundColor: 'var(--sph-anchor)', color: 'var(--sph-anchor-fg)' }}
                 >
                   <Check size={10} strokeWidth={3} />
                 </span>
@@ -311,7 +333,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
             <div>
               <h3 className="text-base font-medium">独立主题配色</h3>
               <p className="text-xs mt-0.5" style={{ color: 'var(--sph-muted)' }}>
-                完全独立于思源笔记主题，预置 8 套亮/暗方案并支持自由配置保存
+                完全独立于思源笔记主题，预置 10 套亮/暗方案并支持自由配置保存
               </p>
             </div>
           </div>
@@ -354,8 +376,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                   type="button"
                   data-active={draftMode === 'light'}
                   onClick={() => updateDraftMode('light')}
-                  className="sph-segmented-item px-2.5 py-1 text-xs inline-flex items-center gap-1"
-                  style={draftMode === 'light' ? { color: 'var(--sph-accent)' } : undefined}
+                  className="sph-segmented-item px-3 py-1 text-xs inline-flex items-center gap-1"
                 >
                   <Sun size={12} />
                   <span>亮色</span>
@@ -364,8 +385,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                   type="button"
                   data-active={draftMode === 'dark'}
                   onClick={() => updateDraftMode('dark')}
-                  className="sph-segmented-item px-2.5 py-1 text-xs inline-flex items-center gap-1"
-                  style={draftMode === 'dark' ? { color: 'var(--sph-accent)' } : undefined}
+                  className="sph-segmented-item px-3 py-1 text-xs inline-flex items-center gap-1"
                 >
                   <Moon size={12} />
                   <span>暗色</span>

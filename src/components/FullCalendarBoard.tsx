@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BookOpen, Check, ChevronLeft, ChevronRight, PenLine, X } from 'lucide-react';
 import { getActiveTasks } from '../domain/taskLogic';
 import type {
@@ -33,6 +34,7 @@ export interface FullCalendarBoardProps {
   onOpenHabitDetail: (habitId: string) => void;
   onOpenDoc: (docId: string) => void;
   onManagePlan: () => void;
+  portalContainer?: HTMLElement | null;
   disableEscape?: boolean;
 }
 
@@ -65,6 +67,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
   onOpenHabitDetail,
   onOpenDoc,
   onManagePlan,
+  portalContainer,
   disableEscape = false,
 }) => {
   const [detailDate, setDetailDate] = useState<string | null>(null);
@@ -150,17 +153,104 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
 
   const rowCount = Math.max(4, Math.ceil(cells.length / 7));
 
+  const dayDetailModal = detailDate ? (
+    <div
+      className="sph-backdrop fixed inset-0 z-[990] flex items-center justify-center p-4"
+      onClick={() => setDetailDate(null)}
+    >
+      <div
+        role="dialog"
+        aria-label={`${detailDate} 当日详情`}
+        className="sph-modal w-full max-w-lg max-h-[86vh] overflow-y-auto p-6 flex flex-col gap-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <h3 className="text-base font-semibold sph-num-font truncate">
+              {formatFullDateLabel(detailDate)}
+            </h3>
+            {detailDate === todayStr && (
+              <span
+                className="px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0"
+                style={{
+                  backgroundColor: 'var(--sph-accent-soft)',
+                  color: 'var(--sph-accent)',
+                }}
+              >
+                今天
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="sph-btn-ghost !p-1.5"
+            aria-label="关闭当日详情"
+            onClick={() => setDetailDate(null)}
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        {/* Direct Diary Action Row */}
+        <div className="sph-well px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs min-w-0" style={{ color: 'var(--sph-muted)' }}>
+            <BookOpen size={14} style={{ color: 'var(--sph-accent)' }} className="shrink-0" />
+            <span className="truncate">
+              {detailHasDiary
+                ? detailHasTodo
+                  ? '这一天已有日记（含未完成待办）'
+                  : '这一天已有日记'
+                : '这一天还没有日记'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="sph-btn sph-btn-primary px-3.5 py-1.5 text-xs shrink-0"
+            onClick={() => {
+              onOpenOrCreateDiary(detailDate);
+              setDetailDate(null);
+            }}
+          >
+            {detailHasDiary ? <BookOpen size={12} /> : <PenLine size={12} />}
+            <span>{detailHasDiary ? '打开当日日记' : '按模板写日记'}</span>
+          </button>
+        </div>
+
+        {/* Full Habits & Tasks Activity for Selected Date */}
+        <DayActivityCard
+          embedded
+          selectedDate={detailDate}
+          todayStr={todayStr}
+          habits={habits}
+          checkins={checkins}
+          tasks={tasks}
+          onToggleHabitDate={onToggleHabitDate}
+          onToggleTaskComplete={onToggleTaskComplete}
+          onOpenHabitDetail={onOpenHabitDetail}
+          onOpenDoc={onOpenDoc}
+          onManagePlan={() => {
+            setDetailDate(null);
+            onManagePlan();
+          }}
+        />
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <section className="flex flex-col gap-3.5">
-      {/* Top Calendar Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h2 className="text-[19px] font-semibold tracking-wide sph-num-font">
-            {year} 年 {month} 月
-          </h2>
-          <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
-            日记 {monthlyStats.diaryCount} 篇 · 打卡 {monthlyStats.checkinCount} 次 · 完成任务 {monthlyStats.taskDoneCount} 项
-          </span>
+    <section className="flex flex-col gap-3 flex-1 min-h-0">
+      {/* Editorial Calendar Header */}
+      <header className="flex flex-wrap items-end justify-between gap-4 shrink-0">
+        <div className="flex flex-col gap-1">
+          <span className="sph-editorial-eyebrow">CHRONICLE &amp; CALENDAR</span>
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h1 className="sph-editorial-title sph-num-font">
+              {year} 年 {month} 月
+            </h1>
+            <span className="text-xs sph-num-font" style={{ color: 'var(--sph-muted)' }}>
+              日记 {monthlyStats.diaryCount} 篇 · 打卡 {monthlyStats.checkinCount} 次 · 完成任务 {monthlyStats.taskDoneCount} 项
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -185,43 +275,49 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
           <div className="sph-segmented">
             <button
               type="button"
-              className="sph-btn-ghost !p-1.5 !rounded-[8px]"
+              className="sph-segmented-item sph-btn-ghost !p-1.5"
               aria-label="上个月"
               onClick={() => shiftMonth(-1)}
             >
-              <ChevronLeft size={15} />
+              <ChevronLeft size={15} strokeWidth={1.75} />
             </button>
             <button
               type="button"
-              className="sph-btn-ghost px-2.5 py-1 text-xs !rounded-[8px]"
+              className="sph-segmented-item sph-btn-ghost px-3 py-1 text-xs"
               onClick={onJumpToday}
             >
               今天
             </button>
             <button
               type="button"
-              className="sph-btn-ghost !p-1.5 !rounded-[8px]"
+              className="sph-segmented-item sph-btn-ghost !p-1.5"
               aria-label="下个月"
               onClick={() => shiftMonth(1)}
             >
-              <ChevronRight size={15} />
+              <ChevronRight size={15} strokeWidth={1.75} />
             </button>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Single-Layer Full-Width Desktop Calendar Sheet */}
+      {/* Single-Layer Soft Airy Gridless Glass Calendar */}
       <div className="sph-cal-sheet">
-        <div className="sph-cal-sheet-head text-center">
-          {weekHeaders.map((w) => (
-            <div
-              key={w}
-              className="text-[11.5px] font-medium py-2 select-none"
-              style={{ color: 'var(--sph-subtle)' }}
-            >
-              {w}
-            </div>
-          ))}
+        <div className="sph-cal-sheet-head">
+          {weekHeaders.map((w) => {
+            const isWeekendHeader = w === '六' || w === '日';
+            return (
+              <div
+                key={w}
+                className="text-left pl-2.5 py-1 text-[11px] font-semibold tracking-[0.14em] select-none"
+                style={{
+                  color: 'var(--sph-subtle)',
+                  opacity: isWeekendHeader ? 0.85 : 1,
+                }}
+              >
+                {w}
+              </div>
+            );
+          })}
         </div>
 
         <div
@@ -238,6 +334,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
             const hasTodo = showTodoBadge && Boolean(info?.hasUnfinishedTodo);
             const checkedHabits = habits.filter((h) => Boolean(checkins[h.id]?.[cell.date]?.done));
             const dayTasks = completedTasksByDate.get(cell.date) ?? [];
+            const hasActivity = hasDiary || checkedHabits.length > 0 || dayTasks.length > 0;
             const maxVisibleTasks =
               rowCount >= 6
                 ? 1
@@ -268,7 +365,14 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                     className={`sph-num-font text-[13px] leading-none ${
                       isToday ? 'sph-full-cal-day-badge-today' : 'font-medium pl-0.5'
                     }`}
-                    style={!isToday ? { color: 'var(--sph-text)' } : undefined}
+                    style={
+                      !isToday
+                        ? {
+                            color: 'var(--sph-text)',
+                            opacity: hasActivity ? 1 : cell.isWeekend ? 0.55 : 0.75,
+                          }
+                        : undefined
+                    }
                   >
                     {cell.day}
                   </span>
@@ -324,9 +428,9 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                   (checkedHabits.length === 1 ? (
                     <div
                       title={`${checkedHabits[0].name} · 已打卡`}
-                      className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] leading-tight min-w-0 shrink-0"
+                      className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] leading-tight min-w-0 shrink-0"
                       style={{
-                        backgroundColor: `color-mix(in oklab, ${checkedHabits[0].color} 13%, transparent)`,
+                        backgroundColor: `color-mix(in oklab, ${checkedHabits[0].color} 15%, transparent)`,
                         color: 'var(--sph-text)',
                       }}
                     >
@@ -343,9 +447,9 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                         <span
                           key={h.id}
                           title={`${h.name} · 已打卡`}
-                          className="w-5 h-5 rounded-md inline-flex items-center justify-center shrink-0"
+                          className="w-5 h-5 rounded-full inline-flex items-center justify-center shrink-0"
                           style={{
-                            backgroundColor: `color-mix(in oklab, ${h.color} 15%, transparent)`,
+                            backgroundColor: `color-mix(in oklab, ${h.color} 17%, transparent)`,
                           }}
                         >
                           <HabitIcon
@@ -358,7 +462,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                       {checkedHabits.length > 4 && (
                         <span
                           title="点击查看全部已打卡习惯"
-                          className="px-1 py-0.5 rounded text-[9.5px] sph-num-font font-medium shrink-0"
+                          className="px-1.5 py-0.5 rounded-full text-[9.5px] sph-num-font font-medium shrink-0"
                           style={{
                             backgroundColor: 'var(--sph-surface-well)',
                             color: 'var(--sph-muted)',
@@ -377,7 +481,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                       <div
                         key={t.id}
                         title={`已完成：${t.title}`}
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] leading-tight min-w-0"
+                        className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] leading-tight min-w-0"
                         style={{
                           backgroundColor: 'var(--sph-surface-well)',
                           color: 'var(--sph-muted)',
@@ -391,7 +495,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                       <div className="flex items-center gap-1 flex-wrap">
                         {isToday && activeTaskCount > 0 && (
                           <span
-                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] leading-none sph-num-font"
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] leading-none sph-num-font font-medium"
                             style={{
                               backgroundColor: 'var(--sph-accent-soft)',
                               color: 'var(--sph-accent)',
@@ -403,7 +507,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
                         {extraTasks > 0 && (
                           <span
                             title="点击查看全部当日详情"
-                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] leading-none sph-num-font font-medium"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] leading-none sph-num-font font-medium"
                             style={{
                               backgroundColor: 'var(--sph-surface-well)',
                               color: 'var(--sph-muted)',
@@ -424,7 +528,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
 
       {/* Lightweight Footer Hint */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-0.5"
+        className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-0.5 shrink-0"
         style={{ color: 'var(--sph-subtle)' }}
       >
         <span>点击日期格查看当日全部打卡与任务详情 · 点击右上「日记 / 写日记」直达日记</span>
@@ -436,90 +540,8 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
         )}
       </div>
 
-      {/* Lightweight Day Detail Modal */}
-      {detailDate && (
-        <div
-          className="sph-backdrop fixed inset-0 z-[990] flex items-center justify-center p-4"
-          onClick={() => setDetailDate(null)}
-        >
-          <div
-            role="dialog"
-            aria-label={`${detailDate} 当日详情`}
-            className="sph-modal w-full max-w-lg max-h-[86vh] overflow-y-auto p-6 flex flex-col gap-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <h3 className="text-base font-semibold sph-num-font truncate">
-                  {formatFullDateLabel(detailDate)}
-                </h3>
-                {detailDate === todayStr && (
-                  <span
-                    className="px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0"
-                    style={{
-                      backgroundColor: 'var(--sph-accent-soft)',
-                      color: 'var(--sph-accent)',
-                    }}
-                  >
-                    今天
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                className="sph-btn-ghost !p-1.5"
-                aria-label="关闭当日详情"
-                onClick={() => setDetailDate(null)}
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            {/* Direct Diary Action Row */}
-            <div className="sph-well px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs min-w-0" style={{ color: 'var(--sph-muted)' }}>
-                <BookOpen size={14} style={{ color: 'var(--sph-accent)' }} className="shrink-0" />
-                <span className="truncate">
-                  {detailHasDiary
-                    ? detailHasTodo
-                      ? '这一天已有日记（含未完成待办）'
-                      : '这一天已有日记'
-                    : '这一天还没有日记'}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="sph-btn sph-btn-primary px-3.5 py-1.5 text-xs shrink-0"
-                onClick={() => {
-                  onOpenOrCreateDiary(detailDate);
-                  setDetailDate(null);
-                }}
-              >
-                {detailHasDiary ? <BookOpen size={12} /> : <PenLine size={12} />}
-                <span>{detailHasDiary ? '打开当日日记' : '按模板写日记'}</span>
-              </button>
-            </div>
-
-            {/* Full Habits & Tasks Activity for Selected Date */}
-            <DayActivityCard
-              embedded
-              selectedDate={detailDate}
-              todayStr={todayStr}
-              habits={habits}
-              checkins={checkins}
-              tasks={tasks}
-              onToggleHabitDate={onToggleHabitDate}
-              onToggleTaskComplete={onToggleTaskComplete}
-              onOpenHabitDetail={onOpenHabitDetail}
-              onOpenDoc={onOpenDoc}
-              onManagePlan={() => {
-                setDetailDate(null);
-                onManagePlan();
-              }}
-            />
-          </div>
-        </div>
-      )}
+      {/* Lightweight Day Detail Modal (portaled into .sph-root to escape main containment & z-index: 1 stage) */}
+      {dayDetailModal && (portalContainer ? createPortal(dayDetailModal, portalContainer) : dayDetailModal)}
     </section>
   );
 };

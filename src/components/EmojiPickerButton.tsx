@@ -507,9 +507,9 @@ export const EmojiPickerButton: React.FC<EmojiPickerButtonProps> = ({
             )}
           </div>
 
-          {/* Category Grid (hidden while searching) */}
+          {/* Category Grid (hidden while searching; rounded-[14px] container for 2-row 5-col grid) */}
           {!normalizedQuery && (
-            <div className="sph-segmented !grid grid-cols-5 gap-1 p-1 w-full">
+            <div className="sph-segmented !rounded-[14px] !grid grid-cols-5 gap-1 p-1 w-full">
               {categories.map((cat) => {
                 const active = cat.key === activeCategory.key;
                 return (
@@ -520,7 +520,6 @@ export const EmojiPickerButton: React.FC<EmojiPickerButtonProps> = ({
                     title={cat.fullTitle}
                     onClick={() => setActiveCatKey(cat.key)}
                     className="sph-segmented-item px-1 py-1 text-[11px] font-medium whitespace-nowrap truncate"
-                    style={active ? { color: 'var(--sph-accent)' } : undefined}
                   >
                     {cat.label}
                   </button>

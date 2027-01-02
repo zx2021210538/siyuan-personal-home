@@ -262,7 +262,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     data-active={active}
                     onClick={() => onChangeSettings({ previewLines: n })}
                     className="sph-segmented-item py-1 text-xs sph-num-font font-medium"
-                    style={active ? { color: 'var(--sph-accent)' } : undefined}
                   >
                     {n}
                   </button>
@@ -372,7 +371,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         return (
                           <span
                             key={hid}
-                            className="sph-well inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] max-w-full"
+                            className="sph-well inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] max-w-full"
                             style={{ color: 'var(--sph-text)' }}
                           >
                             <EyeOff size={11} style={{ color: 'var(--sph-accent)' }} className="shrink-0" />

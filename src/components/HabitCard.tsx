@@ -146,9 +146,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               className="h-full rounded-full transition-all duration-300"
               style={{
                 width: `${progressPct}%`,
-                background:
-                  'linear-gradient(90deg, var(--sph-accent) 0%, color-mix(in oklab, #FFFFFF 16%, var(--sph-accent)) 100%)',
-                boxShadow: '0 0 10px -2px color-mix(in oklab, var(--sph-accent) 55%, transparent)',
+                backgroundColor: 'var(--sph-anchor)',
               }}
             />
           </div>
@@ -162,7 +160,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       )}
 
       {creating && (
-        <form onSubmit={handleSubmitNew} className="sph-panel p-5 flex flex-col gap-3.5">
+        <form onSubmit={handleSubmitNew} className="sph-panel relative z-[3] p-5 flex flex-col gap-3.5">
           <div className="flex items-center gap-2.5">
             <EmojiPickerButton value={icon} onChange={setIcon} ariaLabel="习惯图标" />
             <input
@@ -271,7 +269,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
             return (
               <div
                 key={habit.id}
-                className="sph-doc-card px-4.5 py-4 flex items-center gap-3.5"
+                className="sph-doc-card px-5 py-4.5 flex items-center gap-3.5"
               >
                 <button
                   type="button"
@@ -281,10 +279,10 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   style={
                     stats.todayDone
                       ? {
-                          background: `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 14%, ${habit.color}) 0%, ${habit.color} 100%)`,
+                          background: habit.color,
                           border: `2px solid ${habit.color}`,
                           color: '#ffffff',
-                          boxShadow: `0 6px 14px -5px color-mix(in oklab, ${habit.color} 58%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28)`,
+                          boxShadow: `0 6px 14px -5px color-mix(in oklab, ${habit.color} 55%, transparent)`,
                         }
                       : {
                           background: 'var(--sph-surface-well)',

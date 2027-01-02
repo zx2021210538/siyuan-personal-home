@@ -90,7 +90,6 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('个人主页设计笔记')).toBeInTheDocument();
       expect(screen.getByText('108')).toBeInTheDocument();
       const styleAttr = container.querySelector('.sph-root')?.getAttribute('style') ?? '';
       expect(styleAttr).toContain('"LXGW WenKai GB"');
@@ -175,7 +174,7 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
 
     // Despite recent-reads.json being corrupt, page still loads other modules and shows warning banner
     await waitFor(() => {
-      expect(screen.getByText('个人主页设计笔记')).toBeInTheDocument();
+      expect(screen.getByText('108')).toBeInTheDocument();
       expect(screen.getByText(/recent-reads\.json/)).toBeInTheDocument();
     });
 
@@ -206,7 +205,7 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByText('个人主页设计笔记')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('108')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '打开设置' }));
     expect(screen.getByText('个人主页设置')).toBeInTheDocument();
 
@@ -263,7 +262,7 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByText('个人主页设计笔记')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('108')).toBeInTheDocument());
 
     // Open Theme Studio from top nav
     fireEvent.click(screen.getByRole('button', { name: '打开主题配色' }));
@@ -288,5 +287,130 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
       const saved = files.get('settings.json') as { customThemes?: Array<{ name: string; colors: { accent: string } }> };
       expect(saved.customThemes?.some((t) => t.name === '我的午夜蓝' && t.colors.accent === '#10B981')).toBe(true);
     });
+  });
+
+  it('Overview header renders 4 compact stat mini-badges without the banner or habit/task pill, and navigates on click', async () => {
+    const { storage } = createMemoryStorage();
+    const api = createMockApi();
+
+    const { container } = render(
+      <HomePage
+        api={api}
+        storage={storage}
+        openDoc={vi.fn()}
+        todayOverride="2026-11-22"
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('108')).toBeInTheDocument());
+
+    const badgesGroup = screen.getByLabelText('知识库概览指标');
+    expect(badgesGroup).toBeInTheDocument();
+    expect(badgesGroup).toHaveTextContent('文档');
+    expect(badgesGroup).toHaveTextContent('字数');
+    expect(badgesGroup).toHaveTextContent('近7日');
+    expect(badgesGroup).toHaveTextContent('今年日记');
+
+    expect(screen.queryByText(/今日习惯/)).toBeNull();
+    expect(screen.queryByText('近期笔记')).toBeNull();
+    expect(container.querySelector('.sph-stats-strip')).toBeNull();
+
+    // Clicking 文档 switches to 笔记 tab where recent notes live
+    fireEvent.click(screen.getByRole('button', { name: /文档/ }));
+    expect(screen.getByRole('tab', { name: '笔记' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('个人主页设计笔记')).toBeInTheDocument();
+
+    // Back to 总览 and click 今年日记 -> switches to 日记与日历 tab
+    fireEvent.click(screen.getByRole('tab', { name: '总览' }));
+    fireEvent.click(screen.getByRole('button', { name: /今年日记/ }));
+    expect(screen.getByRole('tab', { name: '日记与日历' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('Unified top floating capsule collapses by default, expands on hover, and houses tabs + utility actions', async () => {
+    const { storage } = createMemoryStorage();
+    const api = createMockApi();
+
+    const { container } = render(
+      <HomePage
+        api={api}
+        storage={storage}
+        openDoc={vi.fn()}
+        todayOverride="2026-11-22"
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('108')).toBeInTheDocument());
+
+    const nav = screen.getByRole('navigation', { name: '顶部悬浮导航' });
+    const capsule = container.querySelector('.sph-nav-tabs') as HTMLElement;
+    expect(capsule).toBeInTheDocument();
+    expect(capsule).toHaveAttribute('data-expanded', 'false');
+
+    // Houses all 4 tabs and 3 utility actions inside the single top capsule
+    expect(nav).toContainElement(screen.getByRole('tab', { name: '总览' }));
+    expect(nav).toContainElement(screen.getByRole('tab', { name: '笔记' }));
+    expect(nav).toContainElement(screen.getByRole('tab', { name: '日记与日历' }));
+    expect(nav).toContainElement(screen.getByRole('tab', { name: '计划与习惯' }));
+    expect(nav).toContainElement(screen.getByRole('button', { name: '打开主题配色' }));
+    expect(nav).toContainElement(screen.getByRole('button', { name: '刷新主页' }));
+    expect(nav).toContainElement(screen.getByRole('button', { name: '打开设置' }));
+
+    // Expands on hover and auto-collapses after mouseLeave debounce
+    fireEvent.mouseEnter(capsule);
+    expect(capsule).toHaveAttribute('data-expanded', 'true');
+    fireEvent.mouseLeave(capsule);
+    await waitFor(() => expect(capsule).toHaveAttribute('data-expanded', 'false'));
+
+    // Pointer click on a tab switches tab and collapses capsule cleanly (no stuck expanded state)
+    fireEvent.mouseEnter(capsule);
+    expect(capsule).toHaveAttribute('data-expanded', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: '日记与日历' }), { detail: 1 });
+    expect(capsule).toHaveAttribute('data-expanded', 'false');
+    expect(screen.getByRole('tab', { name: '日记与日历' })).toHaveAttribute('aria-selected', 'true');
+
+    // DayDetailModal portals into .sph-root outside .sph-main-container and .sph-scroll-stage
+    fireEvent.click(screen.getByRole('button', { name: /^2026-11-22/ }));
+    const dialog = screen.getByRole('dialog', { name: '2026-11-22 当日详情' });
+    const root = container.querySelector('.sph-root') as HTMLElement;
+    const scrollStage = container.querySelector('.sph-scroll-stage') as HTMLElement;
+    const mainEl = container.querySelector('.sph-main-container') as HTMLElement;
+    expect(root).toContainElement(dialog);
+    expect(scrollStage).not.toContainElement(dialog);
+    expect(mainEl).not.toContainElement(dialog);
+  });
+
+  it('activates light-mono as default theme and guards nested button Enter inside ThemeStudioModal', async () => {
+    const { storage } = createMemoryStorage();
+    const api = createMockApi();
+
+    const { container } = render(
+      <HomePage
+        api={api}
+        storage={storage}
+        openDoc={vi.fn()}
+        todayOverride="2026-11-22"
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('108')).toBeInTheDocument());
+    expect(container.querySelector('.sph-root')?.getAttribute('style') ?? '').toContain('#F5F6F8');
+
+    // Open Theme Studio, create a custom theme, then press Enter on its Delete button -> must NOT re-select theme
+    fireEvent.click(screen.getByRole('button', { name: '打开主题配色' }));
+    fireEvent.click(screen.getByRole('button', { name: /基于当前主题自定义/ }));
+    fireEvent.change(screen.getByLabelText('自定义主题名称'), { target: { value: '临时测试主题' } });
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }));
+    await waitFor(() => expect(screen.getByText('临时测试主题')).toBeInTheDocument());
+
+    // Switch back to default so the custom theme is NOT active
+    fireEvent.click(screen.getByText('素白极简'));
+    await waitFor(() => {
+      const card = screen.getByText('素白极简').closest('[role="button"]');
+      expect(card).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    const delBtn = screen.getByRole('button', { name: '删除自定义主题 临时测试主题' });
+    fireEvent.keyDown(delBtn, { key: 'Enter' });
+    expect(delBtn.closest('[role="button"]')).toHaveAttribute('aria-pressed', 'false');
   });
 });

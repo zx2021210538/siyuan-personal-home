@@ -2,7 +2,7 @@
   "name": "siyuan-personal-home",
   "author": "zx2021210538",
   "url": "https://github.com/zx2021210538/siyuan-personal-home",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "minAppVersion": "3.1.0",
   "backends": [
     "all"
@@ -19,9 +19,9 @@
     "zh-CN": "个人主页"
   },
   "description": {
-    "default": "A calm soft-neumorphic personal home tab for SiYuan with adaptive widescreen layout, note stats & heatmap, full-width daily-note calendar linked with habits & tasks, full SiYuan emoji picker, note navigator, and independent themes.",
-    "zh_CN": "轻盈通透的思源个人主页：自适应宽屏与轻拟物视觉，集统计热力图、全宽单屏大月历（联动日记/打卡/任务）、思源全量 Emoji 选择器、笔记浏览、习惯归档恢复、轻量任务与独立主题工坊于一体。",
-    "zh-CN": "轻盈通透的思源个人主页：自适应宽屏与轻拟物视觉，集统计热力图、全宽单屏大月历（联动日记/打卡/任务）、思源全量 Emoji 选择器、笔记浏览、习惯归档恢复、轻量任务与独立主题工坊于一体。"
+    "default": "An Aurora Glassmorphism personal home tab for SiYuan with an auto-collapsing top capsule, single-screen Today overview & stat badges, flex-fill gridless glass calendar linked with habits & tasks, full SiYuan emoji picker, note navigator, and 10 independent light/dark themes (neutral monochrome default).",
+    "zh_CN": "弥散光毛玻璃极简风思源个人主页：顶部自动折叠灵动胶囊、单屏行动优先总览与右上角统计微徽章、自适应无格线单屏毛玻璃月历（联动日记/打卡/任务）、思源全量 Emoji 选择器、笔记浏览、习惯归档恢复、轻量任务与 10 套独立主题（默认中性素白极简）。",
+    "zh-CN": "弥散光毛玻璃极简风思源个人主页：顶部自动折叠灵动胶囊、单屏行动优先总览与右上角统计微徽章、自适应无格线单屏毛玻璃月历（联动日记/打卡/任务）、思源全量 Emoji 选择器、笔记浏览、习惯归档恢复、轻量任务与 10 套独立主题（默认中性素白极简）。"
   },
   "readme": {
     "default": "README.md",

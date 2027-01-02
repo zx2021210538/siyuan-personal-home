@@ -49,6 +49,15 @@ export interface RecentDocsCardProps {
 
 const PREVIEW_LINE_OPTIONS = [0, 1, 2, 3, 4, 5] as const;
 
+const NOTEBOOK_DOT_COLORS = [
+  '#3B82F6',
+  '#10B981',
+  '#8B5CF6',
+  '#F59E0B',
+  '#EC4899',
+  '#06B6D4',
+];
+
 function getLineClampClass(lines: number): string {
   const clamped = Math.max(1, Math.min(5, Math.round(lines)));
   return `sph-line-clamp-${clamped}`;
@@ -410,8 +419,8 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
 
     return (
       <section className="sph-notes-split">
-        {/* Left Notebook Navigator Sidebar */}
-        <aside className="sph-sidebar p-4 flex flex-col gap-5">
+        {/* Left Floating Glass Notebook Navigator Sidebar */}
+        <aside className="sph-sidebar sph-notes-sidebar p-4 flex flex-col gap-5">
           <div className="flex flex-col gap-1" role="tablist">
             <div className="text-[11px] font-medium px-2.5 pb-1" style={{ color: 'var(--sph-subtle)' }}>
               视图
@@ -421,18 +430,18 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
               role="tab"
               aria-selected={activeTab === 'modified'}
               onClick={() => onChangeTab('modified')}
-              className="w-full px-3 py-2 rounded-xl text-[13.5px] font-medium flex items-center gap-2 text-left transition-all"
+              className="w-full px-3.5 py-2 rounded-full text-[13.5px] font-medium flex items-center gap-2 text-left transition-all"
               style={
                 activeTab === 'modified'
                   ? {
-                      background: 'var(--sph-accent-soft)',
-                      color: 'var(--sph-accent)',
-                      boxShadow: 'var(--sph-shadow-inset)',
+                      background: 'var(--sph-anchor)',
+                      color: 'var(--sph-anchor-fg)',
+                      boxShadow: 'var(--sph-shadow-anchor)',
                     }
                   : { color: 'var(--sph-text)' }
               }
             >
-              <Clock size={14} />
+              <Clock size={14} strokeWidth={1.75} />
               <span>最近改过</span>
             </button>
             <button
@@ -440,18 +449,18 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
               role="tab"
               aria-selected={activeTab === 'read'}
               onClick={() => onChangeTab('read')}
-              className="w-full px-3 py-2 rounded-xl text-[13.5px] font-medium flex items-center gap-2 text-left transition-all"
+              className="w-full px-3.5 py-2 rounded-full text-[13.5px] font-medium flex items-center gap-2 text-left transition-all"
               style={
                 activeTab === 'read'
                   ? {
-                      background: 'var(--sph-accent-soft)',
-                      color: 'var(--sph-accent)',
-                      boxShadow: 'var(--sph-shadow-inset)',
+                      background: 'var(--sph-anchor)',
+                      color: 'var(--sph-anchor-fg)',
+                      boxShadow: 'var(--sph-shadow-anchor)',
                     }
                   : { color: 'var(--sph-text)' }
               }
             >
-              <Eye size={14} />
+              <Eye size={14} strokeWidth={1.75} />
               <span>最近读过</span>
             </button>
           </div>
@@ -470,31 +479,32 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
             <button
               type="button"
               onClick={() => onChangeNotebook('all')}
-              className="w-full px-3 py-1.5 rounded-lg text-[13px] flex items-center gap-2 text-left transition-colors"
+              className="w-full px-3 py-1.5 rounded-full text-[13px] flex items-center gap-2 text-left transition-colors"
               style={{
-                backgroundColor: notebookId === 'all' ? 'var(--sph-wash-hover)' : 'transparent',
+                backgroundColor: notebookId === 'all' ? 'var(--sph-hover)' : 'transparent',
                 color: notebookId === 'all' ? 'var(--sph-text)' : 'var(--sph-muted)',
                 fontWeight: notebookId === 'all' ? 600 : 400,
               }}
             >
-              <Folder size={13} />
+              <Folder size={13} strokeWidth={1.75} />
               <span className="truncate">全部笔记本</span>
             </button>
-            {openNotebooks.map((nb) => {
+            {openNotebooks.map((nb, nbIdx) => {
               const isHidden = hiddenSet.has(nb.id);
               const isSelected = notebookId === nb.id;
+              const dotColor = NOTEBOOK_DOT_COLORS[nbIdx % NOTEBOOK_DOT_COLORS.length];
               return (
                 <div
                   key={nb.id}
-                  className="flex items-center gap-1 rounded-lg transition-colors"
+                  className="flex items-center gap-1 rounded-full transition-colors"
                   style={{
-                    backgroundColor: isSelected ? 'var(--sph-wash-hover)' : 'transparent',
+                    backgroundColor: isSelected ? 'var(--sph-hover)' : 'transparent',
                   }}
                 >
                   <button
                     type="button"
                     onClick={() => onChangeNotebook(nb.id)}
-                    className="flex-1 min-w-0 px-3 py-1.5 text-[13px] flex items-center gap-2 text-left"
+                    className="flex-1 min-w-0 px-3 py-1.5 text-[13px] flex items-center gap-2.5 text-left"
                     style={{
                       color: isSelected
                         ? 'var(--sph-text)'
@@ -504,7 +514,13 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                       fontWeight: isSelected ? 600 : 400,
                     }}
                   >
-                    <Folder size={13} className="shrink-0" />
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: dotColor,
+                        opacity: isHidden ? 0.35 : 0.9,
+                      }}
+                    />
                     <span className="truncate">{nb.name}</span>
                   </button>
                   {onToggleHiddenNotebook && (
@@ -638,7 +654,7 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                   <div
                     role="dialog"
                     aria-label="笔记卡片外观设置"
-                    className="sph-popover absolute right-0 top-full mt-2 w-72 p-4 z-[3] flex flex-col gap-3.5"
+                    className="sph-popover absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-3rem)] p-4 z-[3] flex flex-col gap-3.5"
                   >
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between text-xs">
@@ -658,7 +674,6 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
                               aria-pressed={active}
                               onClick={() => patchPrefs({ previewLines: n })}
                               className="sph-segmented-item py-1 text-xs sph-num-font font-medium"
-                              style={active ? { color: 'var(--sph-accent)' } : undefined}
                             >
                               {n}
                             </button>

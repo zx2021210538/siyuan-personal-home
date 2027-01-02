@@ -153,10 +153,10 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
                   style={
                     done
                       ? {
-                          background: `linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, ${h.color}) 0%, ${h.color} 100%)`,
+                          background: h.color,
                           color: '#ffffff',
-                          borderColor: h.color,
-                          boxShadow: `0 6px 14px -6px color-mix(in oklab, ${h.color} 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28)`,
+                          borderColor: 'transparent',
+                          boxShadow: `0 6px 14px -6px color-mix(in oklab, ${h.color} 55%, transparent)`,
                         }
                       : undefined
                   }
@@ -214,7 +214,7 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
                       type="button"
                       aria-label={`完成任务 ${t.title}`}
                       onClick={() => onToggleTaskComplete(t.id)}
-                      className="w-4 h-4 rounded-[5px] shrink-0 flex items-center justify-center"
+                      className="w-[18px] h-[18px] rounded-full shrink-0 flex items-center justify-center"
                       style={{
                         border: '1.5px solid var(--sph-border-strong)',
                         background: 'var(--sph-surface-well)',
@@ -222,9 +222,13 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
                       }}
                     />
                     <span
-                      className="px-1.5 py-0.5 rounded-md text-[10.5px] shrink-0"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium shrink-0"
                       style={{ backgroundColor: pm.bg, color: pm.color }}
                     >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: pm.color }}
+                      />
                       {pm.label}
                     </span>
                     <button
@@ -266,11 +270,11 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
                         type="button"
                         aria-label={`取消完成任务 ${t.title}`}
                         onClick={() => onToggleTaskComplete(t.id)}
-                        className="w-4 h-4 rounded-[5px] shrink-0 flex items-center justify-center"
+                        className="w-[18px] h-[18px] rounded-full shrink-0 flex items-center justify-center"
                         style={{
-                          backgroundColor: 'var(--sph-accent)',
-                          border: '1.5px solid var(--sph-accent)',
-                          color: 'var(--sph-accent-fg)',
+                          backgroundColor: 'var(--sph-anchor)',
+                          border: '1.5px solid var(--sph-anchor)',
+                          color: 'var(--sph-anchor-fg)',
                         }}
                       >
                         <Check size={10} strokeWidth={3} />
@@ -305,10 +309,10 @@ export const DayActivityCard: React.FC<DayActivityCardProps> = ({
                 className="flex items-center gap-2.5 px-2 py-1.5 -mx-2 rounded-xl text-[13px]"
               >
                 <span
-                  className="w-4 h-4 rounded-[5px] shrink-0 flex items-center justify-center"
+                  className="w-[18px] h-[18px] rounded-full shrink-0 flex items-center justify-center"
                   style={{
-                    backgroundColor: 'var(--sph-accent)',
-                    color: 'var(--sph-accent-fg)',
+                    backgroundColor: 'var(--sph-anchor)',
+                    color: 'var(--sph-anchor-fg)',
                   }}
                 >
                   <Check size={10} strokeWidth={3} />

@@ -128,27 +128,27 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     return (
       <div
         key={task.id}
-        className="group sph-doc-card px-4 py-3.5 flex items-center gap-3 text-[14px]"
+        className="group sph-doc-card px-5 py-4 flex items-center gap-3 text-[14px]"
         style={{ opacity: task.completed ? 0.56 : 1 }}
       >
         <button
           type="button"
           aria-label={`完成任务 ${task.title}`}
           onClick={() => onToggleComplete(task.id)}
-          className="w-[19px] h-[19px] rounded-[6px] flex items-center justify-center shrink-0 transition-all"
+          className="w-[20px] h-[20px] rounded-full flex items-center justify-center shrink-0 transition-all"
           style={
             task.completed
               ? {
-                  backgroundColor: 'var(--sph-accent)',
-                  border: '1.5px solid var(--sph-accent)',
-                  color: 'var(--sph-accent-fg)',
-                  boxShadow: 'var(--sph-shadow-accent)',
+                  backgroundColor: 'var(--sph-anchor)',
+                  border: '1.5px solid var(--sph-anchor)',
+                  color: 'var(--sph-anchor-fg)',
+                  boxShadow: 'var(--sph-shadow-anchor)',
                 }
               : {
                   background: 'var(--sph-surface-well)',
                   border: '1.5px solid var(--sph-border-strong)',
                   boxShadow: 'var(--sph-shadow-inset)',
-                  color: 'var(--sph-accent-fg)',
+                  color: 'var(--sph-anchor-fg)',
                 }
           }
         >
@@ -160,9 +160,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           aria-label={`切换 ${task.title} 优先级`}
           title={`优先级：${pMeta.label}（点击切换）`}
           onClick={() => onUpdateTask(task.id, { priority: cyclePriority(task.priority) })}
-          className="px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 transition-opacity hover:opacity-80"
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium shrink-0 transition-opacity hover:opacity-80"
           style={{ backgroundColor: pMeta.bg, color: pMeta.color }}
         >
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{ backgroundColor: pMeta.color }}
+          />
           {pMeta.label}
         </button>
 
@@ -215,7 +219,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               const nextCat = validCategories[(idx + 1) % validCategories.length];
               onUpdateTask(task.id, { categoryId: nextCat.id });
             }}
-            className="px-2 py-0.5 rounded-md text-[11px] shrink-0 transition-opacity hover:opacity-80"
+            className="px-2.5 py-0.5 rounded-full text-[11px] shrink-0 transition-opacity hover:opacity-80"
             style={{
               backgroundColor: 'var(--sph-wash)',
               color: 'var(--sph-muted)',
@@ -401,11 +405,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           style={
             filterCat === 'all'
               ? {
-                  background:
-                    'linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, var(--sph-accent)) 0%, var(--sph-accent) 100%)',
-                  color: 'var(--sph-accent-fg)',
-                  borderColor: 'var(--sph-accent)',
-                  boxShadow: 'var(--sph-shadow-accent)',
+                  background: 'var(--sph-anchor)',
+                  color: 'var(--sph-anchor-fg)',
+                  borderColor: 'transparent',
+                  boxShadow: 'var(--sph-shadow-anchor)',
                 }
               : { color: 'var(--sph-muted)' }
           }
@@ -421,11 +424,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             style={
               filterCat === cat.id
                 ? {
-                    background:
-                      'linear-gradient(180deg, color-mix(in oklab, #FFFFFF 12%, var(--sph-accent)) 0%, var(--sph-accent) 100%)',
-                    color: 'var(--sph-accent-fg)',
-                    borderColor: 'var(--sph-accent)',
-                    boxShadow: 'var(--sph-shadow-accent)',
+                    background: 'var(--sph-anchor)',
+                    color: 'var(--sph-anchor-fg)',
+                    borderColor: 'transparent',
+                    boxShadow: 'var(--sph-shadow-anchor)',
                   }
                 : { color: 'var(--sph-muted)' }
             }
@@ -471,10 +473,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setNewPriority(p)}
-                      className="sph-segmented-item px-2.5 py-1 text-xs font-medium"
-                      style={active ? { color: PRIORITY_META[p].color } : undefined}
+                      className="sph-segmented-item inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium"
                     >
-                      {PRIORITY_META[p].label}
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: PRIORITY_META[p].color }}
+                      />
+                      <span>{PRIORITY_META[p].label}</span>
                     </button>
                   );
                 })}

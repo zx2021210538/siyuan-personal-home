@@ -10,14 +10,16 @@ import {
 import type { HomeThemePreset } from '../../src/domain/types';
 
 describe('Independent Home Theme System', () => {
-  it('ships 4 built-in light themes and 4 built-in dark themes with valid hex colors', () => {
-    expect(BUILTIN_LIGHT_THEMES.length).toBe(4);
-    expect(BUILTIN_DARK_THEMES.length).toBe(4);
+  it('ships 5 built-in light themes and 5 built-in dark themes with valid hex colors', () => {
+    expect(BUILTIN_LIGHT_THEMES.length).toBe(5);
+    expect(BUILTIN_DARK_THEMES.length).toBe(5);
     for (const theme of [...BUILTIN_LIGHT_THEMES, ...BUILTIN_DARK_THEMES]) {
       for (const hex of Object.values(theme.colors)) {
         expect(hex).toMatch(/^#[0-9A-F]{6}$/);
       }
     }
+    expect(getContrastForeground('#2E3138')).toBe('#FFFFFF');
+    expect(getContrastForeground('#D6D9E0')).toBe('#18181B');
   });
 
   it('normalizes 3-digit and 6-digit hex colors and calculates readable accent foreground contrast', () => {
@@ -51,7 +53,16 @@ describe('Independent Home Theme System', () => {
     expect(Object.values(vars).join(' ')).not.toContain('--b3-theme-');
 
     const fallback = resolveActiveTheme('non-existent-id', []);
-    expect(fallback.id).toBe('light-parchment');
+    expect(fallback.id).toBe('light-mono');
+  });
+
+  it('emits neutral Aurora orb tokens for light-mono and dark-mono themes', () => {
+    const lightMonoVars = buildThemeCssVars(resolveActiveTheme('light-mono', []));
+    const darkMonoVars = buildThemeCssVars(resolveActiveTheme('dark-mono', []));
+    expect(lightMonoVars['--sph-aurora-1']).toContain('#CFD6E4');
+    expect(darkMonoVars['--sph-aurora-1']).toContain('#565C6B');
+    expect(lightMonoVars['--sph-accent-fg']).toBe('#FFFFFF');
+    expect(darkMonoVars['--sph-accent-fg']).toBe('#18181B');
   });
 
   it('emits soft neumorphic elevation and inset shadow tokens for both light and dark themes', () => {
