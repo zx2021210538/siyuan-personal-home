@@ -82,7 +82,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setStatusMsg(null);
     try {
       await onExportJson();
-      setStatusMsg('已导出全部个人主页数据（JSON）');
+      setStatusMsg('已导出全部个人主页数据（JSON）。为防误分享泄露，API Key已剔除');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '导出失败');
     }
@@ -122,7 +122,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="sph-backdrop fixed inset-0 z-[1000] flex items-center justify-center p-4"
+      className="sph-backdrop absolute inset-0 z-[1000] flex items-center justify-center p-4"
       onClick={onClose}
       style={{ overscrollBehavior: 'contain' }}
     >
@@ -131,7 +131,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="个人主页设置"
-        className="sph-modal w-full max-w-md max-h-[86vh] overflow-y-auto p-6 flex flex-col gap-5"
+        className="sph-modal w-full max-w-md max-h-[calc(100%-2rem)] overflow-y-auto p-6 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
         style={{ overscrollBehavior: 'contain' }}
       >

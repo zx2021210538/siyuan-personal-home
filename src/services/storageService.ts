@@ -212,6 +212,13 @@ export class StorageService {
       this.loadRecentReads(),
       this.loadGalleryMeta(),
     ]);
+    const sanitizedGalleryMeta: GalleryMetaStore = {
+      ...galleryMeta,
+      ai: {
+        ...galleryMeta.ai,
+        key: '',
+      },
+    };
     return {
       version: 1,
       exportedAt: new Date().toISOString(),
@@ -220,7 +227,7 @@ export class StorageService {
       tasks,
       habits,
       recentReads,
-      galleryMeta,
+      galleryMeta: sanitizedGalleryMeta,
     };
   }
 

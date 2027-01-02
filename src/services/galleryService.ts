@@ -814,10 +814,13 @@ export async function fetchGalleryTotalCount(
   }
 }
 
-export async function fetchItemFileSize(item: GalleryMediaItem): Promise<number | null> {
+export async function fetchItemFileSize(
+  item: GalleryMediaItem,
+  signal?: AbortSignal,
+): Promise<number | null> {
   try {
     // SiYuan serves `/assets/` with 404 on HEAD; use a 1-byte Range GET to read total size safely.
-    const res = await fetch(item.url, { headers: { Range: 'bytes=0-0' } });
+    const res = await fetch(item.url, { headers: { Range: 'bytes=0-0' }, signal });
     const status = res.status;
     const range = status === 206 ? res.headers.get('content-range') || '' : '';
     const rawLen = status === 200 ? res.headers.get('content-length') : null;

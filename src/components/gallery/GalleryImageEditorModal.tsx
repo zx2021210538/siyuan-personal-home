@@ -133,7 +133,9 @@ export const GalleryImageEditorModal: React.FC<GalleryImageEditorModalProps> = (
 
   useEffect(() => {
     if (!open || !item) return;
-    let cancelled = false;
+    const ctrl = new AbortController();
+    imgRef.current = null;
+    setBaseSize({ w: 0, h: 0 });
     setLoading(true);
     setErrorMsg(null);
     setRot(0);
@@ -147,29 +149,29 @@ export const GalleryImageEditorModal: React.FC<GalleryImageEditorModalProps> = (
 
     (async () => {
       try {
-        const res = await fetch(item.url);
+        const res = await fetch(item.url, { signal: ctrl.signal });
         if (!res.ok) throw new Error('读取图片失败');
         const blob = await res.blob();
-        if (cancelled) return;
+        if (ctrl.signal.aborted) return;
         const url = URL.createObjectURL(blob);
         if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = url;
         const img = await loadImage(url);
-        if (cancelled) return;
+        if (ctrl.signal.aborted) return;
         imgRef.current = img;
         setBaseSize({ w: img.naturalWidth, h: img.naturalHeight });
         setCrop({ x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight });
       } catch (err) {
-        if (!cancelled) {
+        if (!ctrl.signal.aborted) {
           setErrorMsg(err instanceof Error ? err.message : '加载图片失败');
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!ctrl.signal.aborted) setLoading(false);
       }
     })();
 
     return () => {
-      cancelled = true;
+      ctrl.abort();
     };
   }, [open, item, origMime]);
 
@@ -186,11 +188,10 @@ export const GalleryImageEditorModal: React.FC<GalleryImageEditorModalProps> = (
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose, portalContainer]);
 
-  const drawPreview = useCallback(() => {
+  // Rebuild rotated full-res base buffer ONLY when image or rotation changes (not on every crop drag frame)
+  useEffect(() => {
+    if (!open || loading || !imgRef.current) return;
     const img = imgRef.current;
-    const view = canvasRef.current;
-    if (!img || !view) return;
-
     if (!baseCanvasRef.current) {
       baseCanvasRef.current = document.createElement('canvas');
     }
@@ -211,7 +212,15 @@ export const GalleryImageEditorModal: React.FC<GalleryImageEditorModalProps> = (
       bctx.drawImage(img, -iw / 2, -ih / 2);
       bctx.restore();
     }
+  }, [open, loading, rot, baseSize]);
 
+  const drawPreview = useCallback(() => {
+    const base = baseCanvasRef.current;
+    const view = canvasRef.current;
+    if (!base || !view || base.width === 0 || base.height === 0) return;
+
+    const bw = base.width;
+    const bh = base.height;
     const stageW = stageBoxRef.current?.clientWidth || 700;
     const maxW = Math.max(220, Math.min(680, stageW - 32));
     const fitScale = Math.min(maxW / bw, 360 / bh, 1.5);
@@ -239,7 +248,7 @@ export const GalleryImageEditorModal: React.FC<GalleryImageEditorModalProps> = (
         vctx.restore();
       }
     }
-  }, [rot, crop, watermark, watermarkPos]);
+  }, [rot, baseSize, crop, watermark, watermarkPos]);
 
   useEffect(() => {
     if (!open || loading || !imgRef.current) return;
@@ -326,12 +335,15 @@ export const GalleryImageEditorModal: React.FC<GalleryImageEditorModalProps> = (
       let nextH = Math.max(minH, d.startCrop.h + dy);
       const r = Number(ratio);
       if (r && Number.isFinite(r)) {
-        const maxWFromRight = baseSize.w - d.startCrop.x;
-        const maxWFromBottom = (baseSize.h - d.startCrop.y) * r;
-        nextW = Math.max(minW, Math.min(nextW, maxWFromRight, maxWFromBottom));
-        nextH = Math.max(1, Math.round(nextW / r));
+        const maxW = Math.min(baseSize.w - d.startCrop.x, (baseSize.h - d.startCrop.y) * r);
+        const minWLocked = Math.max(minW, minH * r);
+        const clampedMin = Math.min(minWLocked, maxW);
+        nextW = Math.max(clampedMin, Math.min(nextW, maxW));
+        nextH = Math.max(1, nextW / r);
+        setCrop({ x: d.startCrop.x, y: d.startCrop.y, w: nextW, h: nextH });
+      } else {
+        setCrop(clampCrop({ ...d.startCrop, w: nextW, h: nextH }));
       }
-      setCrop(clampCrop({ ...d.startCrop, w: nextW, h: nextH }));
     }
   };
 
@@ -410,14 +422,14 @@ export const GalleryImageEditorModal: React.FC<GalleryImageEditorModalProps> = (
 
   const node = (
     <div
-      className="sph-backdrop fixed inset-0 z-[1350] flex items-center justify-center p-4"
+      className="sph-backdrop absolute inset-0 z-[1350] flex items-center justify-center p-4"
       onClick={onClose}
       style={{ overscrollBehavior: 'contain' }}
     >
       <div
         role="dialog"
         aria-modal="true"
-        className="sph-modal w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-4"
+        className="sph-modal w-full max-w-3xl max-h-[calc(100%-2rem)] overflow-y-auto p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
         style={{ overscrollBehavior: 'contain' }}
       >
@@ -501,19 +513,23 @@ export const GalleryImageEditorModal: React.FC<GalleryImageEditorModalProps> = (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <label className="flex flex-col gap-1">
             <span style={{ color: 'var(--sph-muted)' }}>
-              压缩质量 <strong className="sph-num-font">{quality}</strong>
+              压缩质量{' '}
+              <strong className="sph-num-font">
+                {mime === 'image/png' ? '无损' : quality}
+              </strong>
             </span>
             <input
               type="range"
               min={50}
               max={100}
+              disabled={mime === 'image/png'}
               value={quality}
               onChange={(e) => setQuality(Number(e.target.value))}
-              className="w-full accent-[var(--sph-anchor)]"
+              className="w-full accent-[var(--sph-anchor)] disabled:opacity-40"
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span style={{ color: 'var(--sph-muted)' }}>输出格式</span>
+            <span style={{ color: 'var(--sph-muted)' }}>输出格式（仅副本）</span>
             <select
               className="sph-select w-full !py-1.5 text-xs"
               value={mime}

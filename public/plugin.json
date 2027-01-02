@@ -2,7 +2,7 @@
   "name": "siyuan-personal-home",
   "author": "zx2021210538",
   "url": "https://github.com/zx2021210538/siyuan-personal-home",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "minAppVersion": "3.1.0",
   "backends": [
     "all"

@@ -344,7 +344,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
 
   return (
     <div
-      className="sph-backdrop fixed inset-0 z-[1050] flex items-center justify-center p-4"
+      className="sph-backdrop absolute inset-0 z-[1050] flex items-center justify-center p-4"
       onClick={() => {
         onPreviewTheme(null);
         onClose();
@@ -356,7 +356,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="个人主页独立主题配色"
-        className="sph-modal w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 flex flex-col gap-5"
+        className="sph-modal w-full max-w-2xl max-h-[calc(100%-2rem)] overflow-y-auto p-6 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
         style={{ overscrollBehavior: 'contain' }}
       >

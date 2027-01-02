@@ -123,8 +123,22 @@ describe('StorageService', () => {
       ],
     }));
     await storage.saveRecentRead('doc-abc', 2000);
+    await storage.updateGalleryMeta((curr) => ({
+      ...curr,
+      ai: {
+        endpoint: 'https://example.com/v1',
+        key: 'sk-super-secret',
+        model: 'gpt-4o-mini',
+        auto: true,
+      },
+    }));
 
     const bundle = await storage.exportAllData();
+    expect(bundle.galleryMeta?.ai.key).toBe('');
+    expect(bundle.galleryMeta?.ai.endpoint).toBe('https://example.com/v1');
+    expect(bundle.galleryMeta?.ai.model).toBe('gpt-4o-mini');
+    expect(bundle.galleryMeta?.ai.auto).toBe(true);
+
     const { adapter: adapter2 } = createMemoryAdapter();
     const storage2 = new StorageService(adapter2);
     await storage2.importAllData(bundle);

@@ -182,7 +182,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
 
   return (
     <div
-      className="sph-backdrop fixed inset-0 z-[1000] flex items-center justify-center p-4"
+      className="sph-backdrop absolute inset-0 z-[1000] flex items-center justify-center p-4"
       onClick={onClose}
       style={{ overscrollBehavior: 'contain' }}
     >
@@ -191,7 +191,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={`${habit.name} 习惯详情`}
-        className="sph-modal w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-5"
+        className="sph-modal w-full max-w-xl max-h-[calc(100%-2rem)] overflow-y-auto p-6 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
         style={{ overscrollBehavior: 'contain' }}
       >

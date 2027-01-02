@@ -85,7 +85,7 @@ export interface HomePageProps {
   initialSubTab?: HomeSubTab;
 }
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 18;
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 
 const SUB_TABS: Array<{
@@ -1145,6 +1145,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     visibleHabitsSorted.length > 0
       ? Math.round((doneHabitsOverviewCount / visibleHabitsSorted.length) * 100)
       : 0;
+  const isPaneLockedTab = activeSubTab === 'notes' || activeSubTab === 'gallery';
 
   return (
     <div
@@ -1160,7 +1161,13 @@ export const HomePage: React.FC<HomePageProps> = ({
       <div
         ref={scrollStageRef}
         onScroll={handleStageScroll}
-        className={`sph-scroll-stage ${activeSubTab === 'journal' ? 'sph-scroll-stage-fit' : ''}`}
+        className={`sph-scroll-stage ${
+          activeSubTab === 'journal'
+            ? 'sph-scroll-stage-fit'
+            : isPaneLockedTab
+              ? 'sph-scroll-stage-panes'
+              : ''
+        }`}
       >
         {/* Left-Aligned Frameless Editorial Header Bar (sticks with frosted glass on scroll) */}
         <nav
@@ -1226,7 +1233,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <main
           className={`sph-shell sph-main-container sph-main-stage ${
-            activeSubTab === 'journal' ? 'sph-main-stage-fit gap-3' : 'gap-6'
+            activeSubTab === 'journal'
+              ? 'sph-main-stage-fit gap-3'
+              : isPaneLockedTab
+                ? 'sph-main-stage-panes gap-4'
+                : 'gap-6'
           } flex flex-col`}
         >
           {errorBanner && (
@@ -1570,7 +1581,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           {/* TAB 2.5: GALLERY (Dual-Source Aurora Glassmorphism Gallery — kept alive once visited) */}
           {hasVisitedGallery && (
-            <div className={activeSubTab === 'gallery' ? '' : 'hidden'}>
+            <div className={activeSubTab === 'gallery' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
               <GalleryPage
                 api={api}
                 storage={storage}

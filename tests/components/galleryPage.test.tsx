@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { GalleryPage } from '../../src/components/gallery/GalleryPage';
 import { GalleryImageEditorModal } from '../../src/components/gallery/GalleryImageEditorModal';
+import { GalleryLightbox } from '../../src/components/gallery/GalleryLightbox';
+import { createDefaultGalleryMeta } from '../../src/domain/galleryLogic';
 import { StorageService, type PluginDataAdapter } from '../../src/services/storageService';
 import type { SiYuanClient } from '../../src/services/siyuanApi';
 
@@ -136,11 +138,28 @@ describe('GalleryPage integration', () => {
       expect(screen.getByRole('button', { name: '取消收藏 (L)' })).toBeInTheDocument();
     });
 
-    // Navigate with ArrowRight and close with Escape
+    // Navigate with ArrowRight across the end -> wraps around cleanly to 1 / 3
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     await waitFor(() => {
       expect(screen.getByText('2 / 3')).toBeInTheDocument();
     });
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(screen.getByText('3 / 3')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '下一张' }));
+    await waitFor(() => {
+      expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    });
+
+    // Escape while typing in + 标签 input blurs input without closing the lightbox
+    const tagInput = screen.getByPlaceholderText('+ 标签');
+    tagInput.focus();
+    fireEvent.keyDown(tagInput, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: '图片灯箱预览' })).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(tagInput);
+
+    // Escape outside input closes lightbox cleanly
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: '图片灯箱预览' })).not.toBeInTheDocument();
@@ -322,6 +341,124 @@ describe('GalleryPage integration', () => {
 
     URL.createObjectURL = origCreateObjectUrl;
     URL.revokeObjectURL = origRevokeObjectUrl;
+    portalRoot.remove();
+  });
+
+  it('does not autoPlay videos in GalleryLightbox (manual play)', () => {
+    const portalRoot = document.createElement('div');
+    document.body.appendChild(portalRoot);
+
+    render(
+      <GalleryLightbox
+        open
+        list={[
+          {
+            key: '默认相册/clip.mp4',
+            source: 'album',
+            name: 'clip.mp4',
+            album: '默认相册',
+            url: '/public/sph-gallery/默认相册/clip.mp4',
+            diskPath: '/data/public/sph-gallery/默认相册/clip.mp4',
+            updated: 1,
+            isVideo: true,
+          },
+        ]}
+        index={0}
+        meta={createDefaultGalleryMeta()}
+        albums={[]}
+        portalContainer={portalRoot}
+        onClose={vi.fn()}
+        onChangeIndex={vi.fn()}
+        onToggleFav={vi.fn()}
+        onAddTag={vi.fn()}
+        onRemoveTag={vi.fn()}
+        onMoveToAlbum={vi.fn()}
+        onCollectNoteAsset={vi.fn()}
+        onInsertToNote={vi.fn()}
+        onCopyLink={vi.fn()}
+        onCopyMarkdown={vi.fn()}
+        onOpenEditor={vi.fn()}
+        onRename={vi.fn()}
+        onTrash={vi.fn()}
+        onRestore={vi.fn()}
+        onPermanentDelete={vi.fn()}
+        onEditDescription={vi.fn()}
+        onEditOcr={vi.fn()}
+        onAiAnalyze={vi.fn()}
+        onRunOcr={vi.fn()}
+        onRecordMeta={vi.fn()}
+        onOpenDoc={vi.fn()}
+      />,
+    );
+
+    const video = portalRoot.querySelector('video') as HTMLVideoElement;
+    expect(video).toBeInTheDocument();
+    expect(video.hasAttribute('autoplay')).toBe(false);
+    expect(video.autoplay).toBe(false);
+    portalRoot.remove();
+  });
+
+  it('progressively renders 60 cards initially, auto-appends on scroll, and supports Back-to-Top', async () => {
+    const { storage } = createMemoryStorage();
+    const baseApi = createGalleryMockApi();
+    const manyEntries = Array.from({ length: 75 }, (_, i) => ({
+      name: `photo-${String(i + 1).padStart(3, '0')}.png`,
+      isDir: false,
+      updated: 1700000000000 + i * 1000,
+    }));
+    const api: SiYuanClient = {
+      ...baseApi,
+      sql: vi.fn().mockResolvedValue([]),
+      readDir: vi.fn().mockImplementation(async (dirPath: string) => {
+        if (dirPath === '/data/public/sph-gallery') {
+          return [{ name: '默认相册', isDir: true, updated: 1700000000000 }];
+        }
+        if (dirPath === '/data/public/sph-gallery/默认相册') {
+          return manyEntries;
+        }
+        return [];
+      }),
+    };
+
+    const portalRoot = document.createElement('div');
+    document.body.appendChild(portalRoot);
+
+    const { container } = render(
+      <GalleryPage
+        api={api}
+        storage={storage}
+        notebooks={[]}
+        openDoc={vi.fn()}
+        portalContainer={portalRoot}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('共 75 项（相册 75 · 笔记 0）')).toBeInTheDocument();
+    });
+
+    expect(container.querySelectorAll('figure.sph-gallery-card')).toHaveLength(60);
+    expect(screen.getByText('正在加载更多…（60 / 75）')).toBeInTheDocument();
+
+    const feed = container.querySelector('.sph-gallery-feed') as HTMLElement;
+    const backTopBtn = screen.getByRole('button', { name: '回到顶部' });
+    expect(backTopBtn).toHaveAttribute('data-visible', 'false');
+
+    Object.defineProperty(feed, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(feed, 'clientHeight', { value: 500, configurable: true });
+    Object.defineProperty(feed, 'scrollTop', { value: 1350, configurable: true, writable: true });
+    fireEvent.scroll(feed);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('figure.sph-gallery-card')).toHaveLength(75);
+      expect(screen.getByText('已显示全部 75 项')).toBeInTheDocument();
+    });
+    expect(backTopBtn).toHaveAttribute('data-visible', 'true');
+
+    const scrollToSpy = vi.fn();
+    feed.scrollTo = scrollToSpy;
+    fireEvent.click(backTopBtn);
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     portalRoot.remove();
   });
 });

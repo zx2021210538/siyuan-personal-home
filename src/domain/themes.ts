@@ -345,7 +345,7 @@ export function buildThemeCssVars(theme: HomeThemePreset): Record<string, string
     '--sph-surface-popover': isDark
       ? `color-mix(in oklab, ${c.surface} 97%, transparent)`
       : `color-mix(in oklab, ${c.surface} 98%, transparent)`,
-    '--sph-surface-lightbox': `color-mix(in oklab, ${c.canvas} 96%, transparent)`,
+    '--sph-surface-lightbox': c.canvas,
     '--sph-danger': isDark ? '#FB7185' : '#BE123C',
     '--sph-success': isDark ? '#34D399' : '#059669',
     '--sph-priority-high': isDark ? '#FB7185' : '#E11D48',

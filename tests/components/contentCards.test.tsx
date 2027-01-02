@@ -332,4 +332,50 @@ describe('Content Cards (Task 7)', () => {
     fireEvent.click(screen.getByRole('button', { name: '紧凑模式（0行）' }));
     expect(screen.queryByText(/这是一段清洗后的笔记正文摘要预览/)).toBeNull();
   });
+
+  it('RecentDocsCard navigatorMode auto-loads on scroll near bottom without a button and shows Back-to-Top', () => {
+    const onLoadMore = vi.fn();
+    const { container } = render(
+      <RecentDocsCard
+        navigatorMode
+        activeTab="modified"
+        onChangeTab={vi.fn()}
+        items={[SAMPLE_DOC]}
+        hasMore
+        loading={false}
+        hideDailyNotes={false}
+        notebookId="all"
+        notebooks={[{ id: 'nb-1', name: '技术笔记', icon: '', closed: false }]}
+        onChangeNotebook={vi.fn()}
+        keyword=""
+        onChangeKeyword={vi.fn()}
+        onLoadMore={onLoadMore}
+        onOpenDoc={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /加载更多/ })).toBeNull();
+    const feed = container.querySelector('.sph-notes-feed') as HTMLElement;
+    const backTopBtn = screen.getByRole('button', { name: '回到顶部' });
+    expect(backTopBtn).toHaveAttribute('data-visible', 'false');
+
+    Object.defineProperty(feed, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(feed, 'clientHeight', { value: 400, configurable: true });
+    Object.defineProperty(feed, 'scrollTop', { value: 420, configurable: true, writable: true });
+    fireEvent.scroll(feed);
+
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+    expect(backTopBtn).toHaveAttribute('data-visible', 'true');
+
+    // Second scroll event with same item count must NOT fire duplicate load
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    // Back-to-Top button scrolls feed back to 0
+    const scrollToSpy = vi.fn();
+    feed.scrollTo = scrollToSpy;
+    fireEvent.click(backTopBtn);
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+  });
 });

@@ -139,4 +139,33 @@ describe('CSS isolation (no global Tailwind Preflight leak & unlayered SiYuan ho
     expect(out).toMatch(/@property --sph-nav-fade-start\s*\{[^}]*initial-value:\s*0px/);
     expect(out).toMatch(/@property --sph-angle\s*\{[^}]*initial-value:\s*0(?:\s|;|\})/);
   });
+
+  it('confines overlays inside .sph-root, uses opaque lightbox backdrop, and avoids translateY hover bounce', () => {
+    const cssPath = path.resolve(__dirname, '../../src/styles/index.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+    const themesPath = path.resolve(__dirname, '../../src/domain/themes.ts');
+    const themes = fs.readFileSync(themesPath, 'utf8');
+
+    expect(css).toMatch(/\.sph-root\s*\{[^}]*isolation:\s*isolate;/);
+    expect(css).toMatch(/\.sph-lightbox\s*\{[^}]*position:\s*absolute;/);
+    expect(css).toMatch(/\.sph-gallery-context\s*\{[^}]*position:\s*absolute;/);
+    expect(css).toMatch(/\.sph-gallery-drop-overlay\s*\{[^}]*position:\s*absolute;/);
+    expect(css).toMatch(/\.sph-gallery-toast-stack\s*\{[^}]*position:\s*absolute;/);
+    expect(css).toMatch(/\.sph-lightbox-nav\s*\{[^}]*margin-top:\s*-21px;/);
+    expect(css).not.toMatch(/\.sph-lightbox-nav\s*\{[^}]*translateY\(-50%\)/);
+    expect(themes).toContain("'--sph-surface-lightbox': c.canvas,");
+  });
+
+  it('defines two-pane independent scroll rules for Notes and Gallery with narrow-pane fallback', () => {
+    const cssPath = path.resolve(__dirname, '../../src/styles/index.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+
+    expect(css).toContain('.sph-scroll-stage-panes');
+    expect(css).toContain('.sph-notes-feed');
+    expect(css).toContain('.sph-gallery-feed');
+    expect(css).toContain('.sph-feed-shell');
+    expect(css).toContain('.sph-feed-edge-blur');
+    expect(css).toContain('@container sph-root (max-width: 960px)');
+    expect(css).toMatch(/\.sph-root\s*\{[^}]*isolation:\s*isolate;/);
+  });
 });

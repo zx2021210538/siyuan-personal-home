@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowDownUp,
+  ArrowUp,
   BookOpen,
   Check,
   CheckSquare,
@@ -17,6 +18,7 @@ import {
   FolderPlus,
   Heart,
   Image as ImageIcon,
+  ImageOff,
   LayoutDashboard,
   LayoutGrid,
   Link2,
@@ -159,6 +161,48 @@ interface ContextMenuState {
   albumName?: string;
 }
 
+const GalleryContextMenu: React.FC<{
+  x: number;
+  y: number;
+  portalContainer: HTMLElement;
+  children: React.ReactNode;
+}> = ({ x, y, portalContainer, children }) => {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number }>(() => {
+    const rect = portalContainer.getBoundingClientRect();
+    return {
+      left: Math.max(8, x - rect.left),
+      top: Math.max(8, y - rect.top),
+    };
+  });
+
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const rect = portalContainer.getBoundingClientRect();
+    const w = el.offsetWidth || 196;
+    const h = el.offsetHeight || 160;
+    const rawLeft = x - rect.left;
+    const rawTop = y - rect.top;
+    setPos({
+      left: Math.max(8, Math.min(rawLeft, Math.max(8, rect.width - w - 8))),
+      top: Math.max(8, Math.min(rawTop, Math.max(8, rect.height - h - 8))),
+    });
+  }, [x, y, portalContainer]);
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      className="sph-gallery-context"
+      style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>,
+    portalContainer,
+  );
+};
+
 export const GalleryPage: React.FC<GalleryPageProps> = ({
   api,
   storage,
@@ -170,6 +214,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
   onTotalCountChange,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const feedRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const sortPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -181,8 +227,10 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
   const cacheVersionsRef = useRef<Map<string, number>>(new Map());
   const mountedRef = useRef(true);
   const dirtyMetaRef = useRef(false);
+  const pendingMetaUpdatersRef = useRef<Array<(curr: GalleryMetaStore) => GalleryMetaStore>>([]);
   const latestMetaRef = useRef<GalleryMetaStore>(createDefaultGalleryMeta());
   const exifAbortRef = useRef<AbortController | null>(null);
+  const aiAutoAbortRef = useRef<AbortController | null>(null);
   const notebooksRef = useRef<SiYuanNotebook[]>(notebooks);
   notebooksRef.current = notebooks;
 
@@ -214,6 +262,11 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
     total: number;
     album: string;
   } | null>(null);
+  const [aiAutoProgress, setAiAutoProgress] = useState<{ done: number; total: number } | null>(null);
+  const [failedMediaKeys, setFailedMediaKeys] = useState<Set<string>>(() => new Set());
+  const [feedScrolled, setFeedScrolled] = useState(false);
+  const [showBackTop, setShowBackTop] = useState(false);
+  const [renderLimit, setRenderLimit] = useState(60);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [stageWidth, setStageWidth] = useState(960);
 
@@ -275,16 +328,39 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
     return () => {
       mountedRef.current = false;
       exifAbortRef.current?.abort();
+      aiAutoAbortRef.current?.abort();
       if (metaSaveTimerRef.current) {
         clearTimeout(metaSaveTimerRef.current);
         metaSaveTimerRef.current = null;
-        if (dirtyMetaRef.current) {
-          dirtyMetaRef.current = false;
-          void storage.saveGalleryMeta(latestMetaRef.current).catch(() => undefined);
-        }
+      }
+      const pending = pendingMetaUpdatersRef.current.splice(0);
+      if (pending.length > 0 && dirtyMetaRef.current) {
+        dirtyMetaRef.current = false;
+        void storage
+          .updateGalleryMeta((disk) => pending.reduce((acc, fn) => fn(acc), disk))
+          .catch(() => undefined);
       }
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
+  }, [storage]);
+
+  const flushPendingMeta = useCallback(async (): Promise<void> => {
+    if (metaSaveTimerRef.current) {
+      clearTimeout(metaSaveTimerRef.current);
+      metaSaveTimerRef.current = null;
+    }
+    const batch = pendingMetaUpdatersRef.current.splice(0);
+    if (batch.length === 0) return;
+    dirtyMetaRef.current = false;
+    try {
+      const persisted = await storage.updateGalleryMeta((disk) =>
+        batch.reduce((acc, fn) => fn(acc), disk),
+      );
+      latestMetaRef.current = persisted;
+      if (mountedRef.current) setMeta(persisted);
+    } catch {
+      // Keep optimistic in-memory state if flush fails transiently
+    }
   }, [storage]);
 
   const updateMeta = useCallback(
@@ -302,9 +378,13 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         metaSaveTimerRef.current = null;
       }
       if (immediate) {
+        const batch = pendingMetaUpdatersRef.current.splice(0);
+        batch.push(updater);
         dirtyMetaRef.current = false;
         try {
-          const persisted = await storage.updateGalleryMeta(updater);
+          const persisted = await storage.updateGalleryMeta((disk) =>
+            batch.reduce((acc, fn) => fn(acc), disk),
+          );
           latestMetaRef.current = persisted;
           if (mountedRef.current) setMeta(persisted);
         } catch (err) {
@@ -313,15 +393,15 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
           }
         }
       } else {
+        pendingMetaUpdatersRef.current.push(updater);
         dirtyMetaRef.current = true;
         metaSaveTimerRef.current = setTimeout(() => {
           metaSaveTimerRef.current = null;
-          dirtyMetaRef.current = false;
-          void storage.saveGalleryMeta(latestMetaRef.current).catch(() => undefined);
+          void flushPendingMeta();
         }, 280);
       }
     },
-    [storage, showToast],
+    [storage, showToast, flushPendingMeta],
   );
 
   const decorateWithCacheVersion = useCallback((items: GalleryMediaItem[]): GalleryMediaItem[] => {
@@ -341,10 +421,14 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
       if (!silent) setLoading(true);
       setErrorMsg(null);
       try {
+        await flushPendingMeta();
         const [loadedMeta, res] = await Promise.all([
           storage.loadGalleryMeta(),
           loadCuratedAlbums(api),
         ]);
+        if (!silent && mountedRef.current) {
+          setFailedMediaKeys((prev) => (prev.size === 0 ? prev : new Set()));
+        }
         const decoratedAlbums = res.albums.map((a) => ({
           ...a,
           files: decorateWithCacheVersion(a.files),
@@ -384,8 +468,17 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         if (mountedRef.current) setLoading(false);
       }
     },
-    [api, storage, decorateWithCacheVersion],
+    [api, storage, decorateWithCacheVersion, flushPendingMeta],
   );
+
+  const markMediaFailed = useCallback((key: string) => {
+    setFailedMediaKeys((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }, []);
 
   const refreshNoteAssets = useCallback(async (silent = false) => {
     if (!silent) setNotesLoading(true);
@@ -395,6 +488,9 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
       if (mountedRef.current) {
         setNoteItems(items);
         setNoteLoaded(true);
+        if (!silent) {
+          setFailedMediaKeys((prev) => (prev.size === 0 ? prev : new Set()));
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '扫描笔记图片失败';
@@ -497,11 +593,16 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         setContextMenu(null);
       }
     };
+    const onScroll = () => {
+      if (contextMenu) setContextMenu(null);
+    };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [sortMenuOpen, filterMenuOpen, toolsMenuOpen, contextMenu, isActive]);
 
@@ -622,6 +723,86 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
     setSelection(new Set());
   }, []);
 
+  useEffect(() => {
+    if (feedRef.current) {
+      feedRef.current.scrollTop = 0;
+    }
+    setFeedScrolled(false);
+    setShowBackTop(false);
+  }, [scope, activeTag]);
+
+  useEffect(() => {
+    setRenderLimit(60);
+  }, [scope, activeTag, search, filter, meta.ui.sort, meta.ui.view]);
+
+  const renderedList = useMemo(
+    () => visibleList.slice(0, renderLimit),
+    [visibleList, renderLimit],
+  );
+  const hasMoreRender = renderedList.length < visibleList.length;
+
+  const loadMoreRendered = useCallback(() => {
+    setRenderLimit((prev) =>
+      prev < visibleList.length ? Math.min(visibleList.length, prev + 60) : prev,
+    );
+  }, [visibleList.length]);
+
+  useEffect(() => {
+    if (!isActive || !hasMoreRender) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          loadMoreRendered();
+        }
+      },
+      { root: null, rootMargin: '0px 0px 320px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [isActive, hasMoreRender, renderedList.length, loadMoreRendered]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    const stageEl = feedRef.current?.closest?.('.sph-scroll-stage') as HTMLElement | null;
+    if (!stageEl) return;
+    const onStageScroll = () => {
+      const feedEl = feedRef.current;
+      const feedTop = feedEl?.scrollTop ?? 0;
+      setShowBackTop(feedTop > 280 || stageEl.scrollTop > 280);
+      if (hasMoreRender && stageEl.scrollHeight - stageEl.scrollTop - stageEl.clientHeight <= 320) {
+        loadMoreRendered();
+      }
+    };
+    stageEl.addEventListener('scroll', onStageScroll, { passive: true });
+    return () => stageEl.removeEventListener('scroll', onStageScroll);
+  }, [isActive, hasMoreRender, loadMoreRendered]);
+
+  const scrollToTop = useCallback(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const behavior: ScrollBehavior = reduced ? 'auto' : 'smooth';
+    const feedEl = feedRef.current;
+    if (feedEl && feedEl.scrollTop > 0) {
+      if (typeof feedEl.scrollTo === 'function') {
+        feedEl.scrollTo({ top: 0, behavior });
+      } else {
+        feedEl.scrollTop = 0;
+      }
+    }
+    const stageEl = feedEl?.closest?.('.sph-scroll-stage') as HTMLElement | null;
+    if (stageEl && stageEl.scrollTop > 0) {
+      if (typeof stageEl.scrollTo === 'function') {
+        stageEl.scrollTo({ top: 0, behavior });
+      } else {
+        stageEl.scrollTop = 0;
+      }
+    }
+  }, []);
+
   const targetAlbumForUpload = useMemo(() => {
     if (scope.type === 'album') return scope.album;
     return albums[0]?.name ?? GALLERY_DEFAULT_ALBUM;
@@ -635,13 +816,13 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
   }, [stageWidth, cardWidthPx, masonryGap]);
 
   const masonryBuckets = useMemo(() => {
-    const entries = visibleList.map((item, index) => ({ item, index }));
+    const entries = renderedList.map((item, index) => ({ item, index }));
     return distributeMasonryColumns(entries, meta.sizes, masonryColumns);
-  }, [visibleList, meta.sizes, masonryColumns]);
+  }, [renderedList, meta.sizes, masonryColumns]);
 
   const timelineGroups = useMemo(
-    () => groupItemsByMonth(visibleList, meta),
-    [visibleList, meta],
+    () => groupItemsByMonth(renderedList, meta, meta.ui.sort),
+    [renderedList, meta],
   );
 
   const scopeTitle = useMemo(() => {
@@ -678,30 +859,48 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
               .filter((it) => addedKeys.has(it.key) && isImageFile(it.name))
               .slice(0, 12);
             if (targets.length > 0 && mountedRef.current) {
-              showToast(`AI 正在后台识别 ${targets.length} 张新图片…`);
+              aiAutoAbortRef.current?.abort();
+              const ctrl = new AbortController();
+              aiAutoAbortRef.current = ctrl;
+              setAiAutoProgress({ done: 0, total: targets.length });
               void (async () => {
-                for (const t of targets) {
-                  if (!mountedRef.current) return;
-                  try {
-                    const aiRes = await analyzeImageWithAi(t, latestMetaRef.current.ai);
-                    if (!mountedRef.current) return;
-                    await updateMeta((curr) => {
-                      const nextTags = { ...curr.tags };
-                      if (aiRes.tags && aiRes.tags.length > 0) {
-                        const existing = nextTags[t.key] ?? [];
-                        nextTags[t.key] = Array.from(new Set([...existing, ...aiRes.tags])).slice(0, 20);
-                      }
-                      const nextDesc = { ...curr.descriptions };
-                      if (aiRes.description) nextDesc[t.key] = aiRes.description;
-                      const nextOcr = { ...curr.ocr };
-                      if (aiRes.ocr) nextOcr[t.key] = aiRes.ocr;
-                      return { ...curr, tags: nextTags, descriptions: nextDesc, ocr: nextOcr };
-                    }, false);
-                  } catch {
-                    // Continue remaining files silently
+                let done = 0;
+                try {
+                  for (const t of targets) {
+                    if (!mountedRef.current || ctrl.signal.aborted) break;
+                    try {
+                      const aiRes = await analyzeImageWithAi(t, latestMetaRef.current.ai);
+                      if (!mountedRef.current || ctrl.signal.aborted) break;
+                      await updateMeta((curr) => {
+                        const nextTags = { ...curr.tags };
+                        if (aiRes.tags && aiRes.tags.length > 0) {
+                          const existing = nextTags[t.key] ?? [];
+                          nextTags[t.key] = Array.from(new Set([...existing, ...aiRes.tags])).slice(0, 20);
+                        }
+                        const nextDesc = { ...curr.descriptions };
+                        if (aiRes.description) nextDesc[t.key] = aiRes.description;
+                        const nextOcr = { ...curr.ocr };
+                        if (aiRes.ocr) nextOcr[t.key] = aiRes.ocr;
+                        return { ...curr, tags: nextTags, descriptions: nextDesc, ocr: nextOcr };
+                      }, false);
+                    } catch {
+                      // Continue remaining files silently
+                    }
+                    done++;
+                    if (mountedRef.current && !ctrl.signal.aborted) {
+                      setAiAutoProgress({ done, total: targets.length });
+                    }
                   }
+                  if (mountedRef.current) {
+                    showToast(
+                      ctrl.signal.aborted ? '已中止新图片 AI 识别' : '新图片 AI 识别已完成',
+                      ctrl.signal.aborted ? 'warn' : 'info',
+                    );
+                  }
+                } finally {
+                  if (aiAutoAbortRef.current === ctrl) aiAutoAbortRef.current = null;
+                  if (mountedRef.current) setAiAutoProgress(null);
                 }
-                if (mountedRef.current) showToast('新图片 AI 识别已完成');
               })();
             }
           }
@@ -875,7 +1074,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
   );
 
   const handleTrashItems = useCallback(
-    async (items: GalleryMediaItem[]): Promise<number> => {
+    async (items: GalleryMediaItem[]): Promise<string[]> => {
       const trashed: Array<{ oldKey: string; record: GalleryMetaStore['trash'][number] }> = [];
       for (const item of items) {
         const res = await trashMediaFile(api, item);
@@ -897,7 +1096,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         setSelection(new Set());
         await refreshCurated(true);
       }
-      return trashed.length;
+      return trashed.map((t) => t.oldKey);
     },
     [api, updateMeta, refreshCurated],
   );
@@ -1255,7 +1454,12 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         }}
       >
         <div className="sph-gallery-card-media" style={aspectStyle}>
-          {item.isVideo ? (
+          {failedMediaKeys.has(item.key) ? (
+            <div className="sph-gallery-cover-ph w-full h-full min-h-[120px] flex flex-col items-center justify-center gap-1.5 text-[11px]">
+              <ImageOff size={22} />
+              <span>无法预览</span>
+            </div>
+          ) : item.isVideo ? (
             <>
               <video
                 src={item.url}
@@ -1263,6 +1467,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                 preload="metadata"
                 playsInline
                 className="w-full h-full object-cover block"
+                onError={() => markMediaFailed(item.key)}
               />
               <span className="sph-gallery-play-badge">
                 <Play size={18} />
@@ -1277,6 +1482,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
               fetchPriority={idx < 6 ? 'high' : undefined}
               draggable={false}
               className="sph-gallery-card-img"
+              onError={() => markMediaFailed(item.key)}
               onLoad={(e) => {
                 const im = e.currentTarget;
                 if (im.naturalWidth > 0 && im.naturalHeight > 0) {
@@ -1349,11 +1555,27 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
             {isSelected && <Check size={12} strokeWidth={3} />}
           </span>
         )}
-        <span className="w-12 h-12 rounded-xl overflow-hidden shrink-0 sph-gallery-cover-ph relative">
-          {item.isVideo ? (
-            <video src={item.url} muted preload="metadata" playsInline className="w-full h-full object-cover" />
+        <span className="w-12 h-12 rounded-xl overflow-hidden shrink-0 sph-gallery-cover-ph relative flex items-center justify-center">
+          {failedMediaKeys.has(item.key) ? (
+            <ImageOff size={16} />
+          ) : item.isVideo ? (
+            <video
+              src={item.url}
+              muted
+              preload="metadata"
+              playsInline
+              className="w-full h-full object-cover"
+              onError={() => markMediaFailed(item.key)}
+            />
           ) : (
-            <img src={item.url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+            <img
+              src={item.url}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover"
+              onError={() => markMediaFailed(item.key)}
+            />
           )}
         </span>
         <div className="min-w-0 flex-1 flex flex-col gap-0.5">
@@ -1397,7 +1619,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
 
   return (
     <div
-      className="flex flex-col gap-5 relative min-h-[60vh]"
+      className="sph-gallery-root flex flex-col gap-3.5 relative"
       onDragEnter={(e) => {
         if (!isDraggingOverPage(e)) return;
         e.preventDefault();
@@ -1602,7 +1824,10 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                         setDragOverAlbum(album.name);
                       }
                     }}
-                    onDragLeave={() => setDragOverAlbum(null)}
+                    onDragLeave={(e) => {
+                      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                      setDragOverAlbum(null);
+                    }}
                     onDrop={(e) => {
                       const movedKey = e.dataTransfer.getData('application/x-sph-gallery-key');
                       setDragOverAlbum(null);
@@ -1751,9 +1976,9 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         </aside>
 
         {/* Right Open Stage (no outer white card wrapper) */}
-        <section className="flex flex-col gap-3.5 min-w-0" ref={stageRef}>
+        <section className="sph-gallery-stage" ref={stageRef}>
           {/* Slim Frosted Control Bar */}
-          <div className="sph-gallery-toolbar" style={{ zIndex: 5 }}>
+          <div className="sph-gallery-toolbar">
             <div className="sph-segmented shrink-0" role="tablist" aria-label="视图模式">
               {VIEW_OPTIONS.map((v) => {
                 const Icon = v.icon;
@@ -2032,7 +2257,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
           </div>
 
           {/* Active Scope Title, Query Pills & Action Capsule */}
-          <div className="relative flex flex-wrap items-center justify-between gap-2 px-1" style={{ zIndex: 4 }}>
+          <div className="sph-gallery-scope-bar flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[15px] font-bold">{scopeTitle}</span>
               <span className="text-xs sph-num-font" style={{ color: 'var(--sph-subtle)' }}>
@@ -2212,6 +2437,34 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                 <button
                   type="button"
                   className="sph-btn-ghost text-xs"
+                  onClick={() =>
+                    setSelection((prev) => {
+                      const next = new Set(prev);
+                      for (const it of visibleList) {
+                        if (next.has(it.key)) next.delete(it.key);
+                        else next.add(it.key);
+                      }
+                      return next;
+                    })
+                  }
+                >
+                  反选
+                </button>
+                {hiddenSelectedCount > 0 && (
+                  <button
+                    type="button"
+                    className="sph-btn-ghost text-xs"
+                    onClick={() => {
+                      const visKeys = new Set(visibleList.map((it) => it.key));
+                      setSelection((prev) => new Set(Array.from(prev).filter((k) => visKeys.has(k))));
+                    }}
+                  >
+                    仅选当前可见
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sph-btn-ghost text-xs"
                   onClick={() => setSelection(new Set())}
                 >
                   清空
@@ -2331,8 +2584,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                       className="sph-btn !py-1 !px-2.5 text-xs"
                       style={{ color: 'var(--sph-danger)' }}
                       onClick={() => {
-                        void handleTrashItems(selectedAlbumItems).then((cnt) => {
-                          showToast(`已移入回收站 ${cnt} 项`);
+                        void handleTrashItems(selectedAlbumItems).then((keys) => {
+                          showToast(`已移入回收站 ${keys.length} 项`);
                         });
                       }}
                     >
@@ -2378,6 +2631,21 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
           })()}
 
           {/* Media Stage */}
+          <div className="sph-feed-shell" data-scrolled={feedScrolled ? 'true' : 'false'}>
+          <div
+            ref={feedRef}
+            className="sph-gallery-feed"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              const nextScrolled = el.scrollTop > 4;
+              setFeedScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+              const nextTop = el.scrollTop > 280;
+              setShowBackTop((prev) => (prev === nextTop ? prev : nextTop));
+              if (hasMoreRender && el.scrollHeight - el.scrollTop - el.clientHeight <= 320) {
+                loadMoreRendered();
+              }
+            }}
+          >
           {notesError && (scope.type === 'notes' || scope.type === 'notebook' || scope.type === 'all') && (
             <div
               className="sph-panel px-4 py-2.5 text-xs flex items-center justify-between gap-2"
@@ -2462,14 +2730,14 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
             </div>
           ) : meta.ui.view === 'list' ? (
             <div className="flex flex-col gap-2">
-              {visibleList.map((item, idx) => renderRow(item, idx))}
+              {renderedList.map((item, idx) => renderRow(item, idx))}
             </div>
           ) : meta.ui.view === 'grid' ? (
             <div
               className="sph-gallery-grid"
               style={{ ['--sph-gal-card-w' as string]: `${cardWidthPx}px` }}
             >
-              {visibleList.map((item, idx) => renderCard(item, idx, false))}
+              {renderedList.map((item, idx) => renderCard(item, idx, false))}
             </div>
           ) : meta.ui.sort !== 'name' && meta.ui.sort !== 'nameDesc' ? (
             /* Default Masonry with Monthly Timeline Headings */
@@ -2521,6 +2789,32 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
               ))}
             </div>
           )}
+          {hasMoreRender ? (
+            <div ref={loadMoreSentinelRef} className="sph-feed-sentinel">
+              正在加载更多…（{renderedList.length} / {visibleList.length}）
+            </div>
+          ) : (
+            visibleList.length > 12 && (
+              <div className="sph-feed-end">已显示全部 {visibleList.length} 项</div>
+            )
+          )}
+          </div>
+          <div className="sph-feed-edge-blur" aria-hidden="true">
+            <span className="sph-feed-edge-blur-soft" />
+            <span className="sph-feed-edge-blur-strong" />
+          </div>
+          <button
+            type="button"
+            className="sph-back-top-btn"
+            aria-label="回到顶部"
+            title="回到顶部"
+            data-visible={showBackTop ? 'true' : 'false'}
+            tabIndex={showBackTop ? 0 : -1}
+            onClick={scrollToTop}
+          >
+            <ArrowUp size={16} strokeWidth={2} />
+          </button>
+          </div>
         </section>
       </div>
 
@@ -2543,53 +2837,59 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
           return portalContainer ? createPortal(overlay, portalContainer) : overlay;
         })()}
 
-      {/* Upload progress pill */}
-      {uploadState &&
-        (portalContainer ? (
-          createPortal(
-            <div className="sph-gallery-toast">
-              <span>
-                正在上传 {uploadState.done}/{uploadState.total} 到「{uploadState.album}」…
-              </span>
-            </div>,
-            portalContainer,
-          )
-        ) : null)}
-
-      {/* Toast notification */}
-      {toast &&
-        (portalContainer ? (
-          createPortal(
-            <div className="sph-gallery-toast" role="status">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{
-                  backgroundColor:
-                    toast.tone === 'error'
-                      ? 'var(--sph-danger)'
-                      : toast.tone === 'warn'
-                        ? '#f59e0b'
-                        : '#10b981',
-                }}
-              />
-              <span>{toast.message}</span>
-            </div>,
-            portalContainer,
-          )
-        ) : null)}
-
-      {/* Context Menu */}
-      {contextMenu &&
+      {/* Unified Bottom Notification Stack (upload progress / AI auto-tag / toast) */}
+      {(uploadState || aiAutoProgress || toast) &&
         portalContainer &&
         createPortal(
-          <div
-            className="sph-gallery-context"
-            style={{
-              left: `${Math.max(8, Math.min(contextMenu.x, window.innerWidth - 204))}px`,
-              top: `${Math.max(8, Math.min(contextMenu.y, window.innerHeight - (contextMenu.kind === 'item' ? 430 : 190)))}px`,
-            }}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
+          <div className="sph-gallery-toast-stack">
+            {uploadState && (
+              <div className="sph-gallery-toast">
+                <span>
+                  正在上传 {uploadState.done}/{uploadState.total} 到「{uploadState.album}」…
+                </span>
+              </div>
+            )}
+            {aiAutoProgress && (
+              <div className="sph-gallery-toast">
+                <span>
+                  AI 识别中 {aiAutoProgress.done}/{aiAutoProgress.total}…
+                </span>
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold underline opacity-85 hover:opacity-100"
+                  onClick={() => aiAutoAbortRef.current?.abort()}
+                >
+                  中止
+                </button>
+              </div>
+            )}
+            {toast && (
+              <div className="sph-gallery-toast" role="status">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{
+                    backgroundColor:
+                      toast.tone === 'error'
+                        ? 'var(--sph-danger)'
+                        : toast.tone === 'warn'
+                          ? 'var(--sph-priority-medium)'
+                          : 'var(--sph-success)',
+                  }}
+                />
+                <span>{toast.message}</span>
+              </div>
+            )}
+          </div>,
+          portalContainer,
+        )}
+
+      {/* Context Menu */}
+      {contextMenu && portalContainer && (
+        <GalleryContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          portalContainer={portalContainer}
+        >
             {contextMenu.kind === 'album' && contextMenu.albumName && (
               <>
                 <button
@@ -2836,8 +3136,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                         style={{ color: 'var(--sph-danger)' }}
                         onClick={() => {
                           setContextMenu(null);
-                          void handleTrashItems([it]).then((cnt) => {
-                            if (cnt > 0) showToast('已移入回收站');
+                          void handleTrashItems([it]).then((keys) => {
+                            if (keys.length > 0) showToast('已移入回收站');
                           });
                         }}
                       >
@@ -2849,9 +3149,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
                 </>
               );
             })()}
-          </div>,
-          portalContainer,
-        )}
+        </GalleryContextMenu>
+      )}
 
       {/* Lightbox */}
       <GalleryLightbox
@@ -2919,8 +3218,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
           })
         }
         onTrash={(it) =>
-          void handleTrashItems([it]).then((cnt) => {
-            if (cnt > 0) showToast('已移入回收站');
+          handleTrashItems([it]).then((keys) => {
+            if (keys.length > 0) showToast('已移入回收站');
           })
         }
         onRestore={(it) => void handleRestoreItem(it)}
@@ -2993,6 +3292,12 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         onSaved={async (mode, it, newName) => {
           if (mode === 'replace') {
             cacheVersionsRef.current.set(it.key, Date.now());
+            setFailedMediaKeys((prev) => {
+              if (!prev.has(it.key)) return prev;
+              const next = new Set(prev);
+              next.delete(it.key);
+              return next;
+            });
             await updateMeta((curr) => {
               const nextSizes = { ...curr.sizes };
               const nextExif = { ...curr.exif };

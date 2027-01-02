@@ -632,11 +632,13 @@ export function filterAndSortGalleryItems(
 export function groupItemsByMonth(
   items: GalleryMediaItem[],
   meta: GalleryMetaStore,
+  sort: GallerySortKey = 'new',
 ): GalleryTimelineGroup[] {
+  const useShotDate = sort === 'shotNew' || sort === 'shotOld';
   const groups: GalleryTimelineGroup[] = [];
   const byKey = new Map<string, GalleryTimelineGroup>();
   items.forEach((item, index) => {
-    const ts = getItemDisplayDate(item, meta) || Date.now();
+    const ts = (useShotDate ? getItemDisplayDate(item, meta) : item.updated) || Date.now();
     const d = new Date(ts);
     const key = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
     let g = byKey.get(key);

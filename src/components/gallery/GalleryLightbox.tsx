@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -11,6 +11,7 @@ import {
   FilePlus2,
   FolderPlus,
   Heart,
+  ImageOff,
   Info,
   Link2,
   Maximize2,
@@ -59,9 +60,9 @@ export interface GalleryLightboxProps {
   onCopyMarkdown: (item: GalleryMediaItem) => void;
   onOpenEditor: (item: GalleryMediaItem) => void;
   onRename: (item: GalleryMediaItem) => void;
-  onTrash: (item: GalleryMediaItem) => void;
+  onTrash: (item: GalleryMediaItem) => void | Promise<void>;
   onRestore: (item: GalleryMediaItem) => void;
-  onPermanentDelete: (item: GalleryMediaItem) => void;
+  onPermanentDelete: (item: GalleryMediaItem) => void | Promise<void>;
   onEditDescription: (item: GalleryMediaItem) => void;
   onEditOcr: (item: GalleryMediaItem) => void;
   onAiAnalyze: (item: GalleryMediaItem) => void;
@@ -104,8 +105,11 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
   onOpenDoc,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const filmRef = useRef<HTMLDivElement | null>(null);
   const preloadMapRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const fetchedCacheVerRef = useRef<Map<string, number>>(new Map());
+  const deletingRef = useRef(false);
   const dragRef = useRef<{ sx: number; sy: number; tx: number; ty: number } | null>(null);
 
   const [zoom, setZoom] = useState(1);
@@ -116,18 +120,57 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
   const [slideshow, setSlideshow] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [dragging, setDragging] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const safeIndex = list.length > 0 ? ((index % list.length) + list.length) % list.length : 0;
   const item = list[safeIndex] ?? null;
 
-  // Reset transform when changing active item
+  const stepIndex = useCallback(
+    (delta: number) => {
+      if (list.length <= 1) return;
+      onChangeIndex(((safeIndex + delta) % list.length + list.length) % list.length);
+    },
+    [list.length, safeIndex, onChangeIndex],
+  );
+
+  const closeLightbox = useCallback(() => {
+    try {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => undefined);
+      }
+    } catch {
+      // ignore
+    }
+    onClose();
+  }, [onClose]);
+
+  const runDeleteGuarded = useCallback(
+    async (fn: (target: GalleryMediaItem) => void | Promise<void>, target: GalleryMediaItem) => {
+      if (deletingRef.current) return;
+      deletingRef.current = true;
+      setDeleting(true);
+      try {
+        await fn(target);
+      } finally {
+        deletingRef.current = false;
+        setDeleting(false);
+      }
+    },
+    [],
+  );
+
+  // Reset transform & transient media states when changing active item or after in-place replace
   useEffect(() => {
     setZoom(1);
     setTx(0);
     setTy(0);
     setRot(0);
     setTagDraft('');
-  }, [item?.key, open]);
+    setVideoPlaying(false);
+    setMediaError(false);
+  }, [item?.key, item?.cacheVersion, open]);
 
   // Stop slideshow when closed
   useEffect(() => {
@@ -140,14 +183,15 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
     }
   }, [open]);
 
-  // Auto-advance slideshow
+  // Auto-advance slideshow (skip timer while a video is actively playing; let onEnded advance)
   useEffect(() => {
     if (!open || !slideshow || list.length <= 1) return;
+    if (item?.isVideo && videoPlaying) return;
     const timer = setInterval(() => {
-      onChangeIndex(safeIndex + 1);
+      stepIndex(1);
     }, 3200);
     return () => clearInterval(timer);
-  }, [open, slideshow, list.length, safeIndex, onChangeIndex]);
+  }, [open, slideshow, list.length, item?.isVideo, videoPlaying, stepIndex]);
 
   // Preload ±2 neighboring images for zero-lag switching
   useEffect(() => {
@@ -177,13 +221,20 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
     }
   }, [open, list, safeIndex]);
 
-  // Lazy-fetch file size and EXIF metadata when inspecting an image
+  // Lazy-fetch file size and EXIF metadata when inspecting an image (abortable & refreshes after replace)
   useEffect(() => {
     if (!open || !item) return;
-    let cancelled = false;
-    if (meta.fileSizes[item.key] == null) {
-      void fetchItemFileSize(item).then((len) => {
-        if (!cancelled && len != null) {
+    const ctrl = new AbortController();
+    const curCacheVer = item.cacheVersion ?? 0;
+    const prevCacheVer = fetchedCacheVerRef.current.get(item.key) ?? 0;
+    const cacheInvalidated = curCacheVer > prevCacheVer;
+    if (cacheInvalidated) {
+      fetchedCacheVerRef.current.set(item.key, curCacheVer);
+    }
+
+    if (cacheInvalidated || meta.fileSizes[item.key] == null) {
+      void fetchItemFileSize(item, ctrl.signal).then((len) => {
+        if (!ctrl.signal.aborted && len != null) {
           onRecordMeta(item.key, { fileSize: len });
         }
       });
@@ -192,18 +243,40 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
       item.source !== 'trash' &&
       !item.isVideo &&
       isJpegFile(item.name) &&
-      !Object.prototype.hasOwnProperty.call(meta.exif, item.key)
+      (cacheInvalidated || !Object.prototype.hasOwnProperty.call(meta.exif, item.key))
     ) {
-      void fetchItemExif(item).then((exif) => {
-        if (!cancelled) {
+      void fetchItemExif(item, ctrl.signal).then((exif) => {
+        if (!ctrl.signal.aborted) {
           onRecordMeta(item.key, { exif: exif ?? {} });
         }
       });
     }
     return () => {
-      cancelled = true;
+      ctrl.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, item?.key, item?.cacheVersion]);
+
+  // Non-passive wheel zoom listener so preventDefault() stops parent scroll cleanly
+  useEffect(() => {
+    if (!open || !item) return;
+    const el = canvasRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+      setZoom((z) => {
+        const next = Math.min(12, Math.max(0.3, z * factor));
+        if (next <= 1.02) {
+          setTx(0);
+          setTy(0);
+          return 1;
+        }
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
   }, [open, item?.key]);
 
   // Auto-center active thumbnail inside filmstrip
@@ -224,17 +297,20 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (typing) target?.blur?.();
-        onClose();
+        if (typing) {
+          target?.blur?.();
+          return;
+        }
+        closeLightbox();
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        onChangeIndex(safeIndex - 1);
+        stepIndex(-1);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        onChangeIndex(safeIndex + 1);
+        stepIndex(1);
       } else if (e.key === ' ') {
         e.preventDefault();
         setSlideshow((v) => !v);
@@ -264,10 +340,10 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         if (item.source === 'album') {
           e.preventDefault();
-          onTrash(item);
+          void runDeleteGuarded(onTrash, item);
         } else if (item.source === 'trash') {
           e.preventDefault();
-          onPermanentDelete(item);
+          void runDeleteGuarded(onPermanentDelete, item);
         }
       } else if (e.key === 'f' || e.key === 'F') {
         try {
@@ -284,9 +360,9 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
     open,
     item,
     disableKeyboard,
-    safeIndex,
-    onClose,
-    onChangeIndex,
+    closeLightbox,
+    stepIndex,
+    runDeleteGuarded,
     onToggleFav,
     onTrash,
     onPermanentDelete,
@@ -322,20 +398,6 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
       value: `${exif.gps.lat.toFixed(5)}, ${exif.gps.lng.toFixed(5)}`,
     });
   }
-
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
-    setZoom((z) => {
-      const next = Math.min(12, Math.max(0.3, z * factor));
-      if (next <= 1.02) {
-        setTx(0);
-        setTy(0);
-        return 1;
-      }
-      return next;
-    });
-  };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (zoom <= 1 || e.button !== 0) return;
@@ -398,7 +460,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
               className="sph-lightbox-btn"
               title="关闭 (Esc)"
               aria-label="关闭灯箱"
-              onClick={onClose}
+              onClick={closeLightbox}
             >
               <X size={18} />
             </button>
@@ -484,7 +546,8 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                 type="button"
                 className="sph-lightbox-btn"
                 title="移入回收站 (Delete)"
-                onClick={() => onTrash(item)}
+                disabled={deleting}
+                onClick={() => void runDeleteGuarded(onTrash, item)}
               >
                 <Trash2 size={16} />
               </button>
@@ -494,22 +557,33 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
 
         {/* Interactive media canvas */}
         <div
+          ref={canvasRef}
           className={`sph-lightbox-canvas ${zoom > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`}
-          onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onDoubleClick={handleDoubleClick}
         >
-          {item.isVideo ? (
+          {mediaError ? (
+            <div className="sph-well rounded-2xl px-8 py-10 flex flex-col items-center gap-2.5 text-center max-w-sm">
+              <ImageOff size={32} style={{ color: 'var(--sph-subtle)' }} />
+              <div className="text-sm font-semibold">无法预览此文件</div>
+              <div className="text-xs leading-relaxed" style={{ color: 'var(--sph-muted)' }}>
+                文件可能已移动、删除，或当前浏览器不支持直接解码 {extUpper} 格式。
+              </div>
+            </div>
+          ) : item.isVideo ? (
             <video
-              key={item.key}
+              key={`${item.key}:${item.cacheVersion ?? 0}`}
               src={item.url}
               controls
-              autoPlay
               playsInline
+              preload="metadata"
               className="sph-lightbox-media rounded-xl bg-black"
+              onPlay={() => setVideoPlaying(true)}
+              onPause={() => setVideoPlaying(false)}
+              onError={() => setMediaError(true)}
               onLoadedMetadata={(e) => {
                 const v = e.currentTarget;
                 if (v.videoWidth > 0 && v.videoHeight > 0 && !size) {
@@ -517,12 +591,13 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                 }
               }}
               onEnded={() => {
-                if (slideshow && list.length > 1) onChangeIndex(safeIndex + 1);
+                setVideoPlaying(false);
+                if (slideshow && list.length > 1) stepIndex(1);
               }}
             />
           ) : (
             <img
-              key={item.key}
+              key={`${item.key}:${item.cacheVersion ?? 0}`}
               src={item.url}
               alt={item.name}
               draggable={false}
@@ -531,6 +606,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                 transform: `translate(${tx}px, ${ty}px) scale(${zoom}) rotate(${rot}deg)`,
                 transition: dragging ? 'none' : 'transform 0.16s ease-out',
               }}
+              onError={() => setMediaError(true)}
               onLoad={(e) => {
                 const im = e.currentTarget;
                 if (im.naturalWidth > 0 && im.naturalHeight > 0) {
@@ -551,7 +627,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                 title="上一张 (←)"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onChangeIndex(safeIndex - 1);
+                  stepIndex(-1);
                 }}
               >
                 <ChevronLeft size={20} />
@@ -563,22 +639,23 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                 title="下一张 (→)"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onChangeIndex(safeIndex + 1);
+                  stepIndex(1);
                 }}
               >
                 <ChevronRight size={20} />
               </button>
             </>
           )}
+        </div>
 
-          <div className="sph-lightbox-caption">
-            <span className="text-[13px] font-semibold truncate">{getBaseName(item.name)}</span>
-            <span className="text-[11.5px] truncate" style={{ color: 'var(--sph-muted)' }}>
-              {item.source === 'note' ? `笔记图片 · ${item.album}` : item.album}
-              {item.isVideo ? ' · 视频' : ''}
-              {item.updated ? ` · ${formatGalleryDate(item.updated, true)}` : ''}
-            </span>
-          </div>
+        {/* Dedicated non-overlapping caption bar above filmstrip */}
+        <div className="sph-lightbox-caption">
+          <span className="text-[13px] font-semibold truncate max-w-full">{getBaseName(item.name)}</span>
+          <span className="text-[11.5px] truncate max-w-full" style={{ color: 'var(--sph-muted)' }}>
+            {item.source === 'note' ? `笔记图片 · ${item.album}` : item.album}
+            {item.isVideo ? ' · 视频' : ''}
+            {item.updated ? ` · ${formatGalleryDate(item.updated, true)}` : ''}
+          </span>
         </div>
 
         {/* Bottom Filmstrip (windowed around active item for large galleries) */}
@@ -643,7 +720,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                       className="sph-gallery-ref-btn"
                       onClick={() => {
                         onOpenDoc(ref.docId);
-                        onClose();
+                        closeLightbox();
                       }}
                     >
                       <div className="min-w-0 flex-1 text-left">
@@ -691,7 +768,9 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
               <dt style={{ color: 'var(--sph-subtle)' }}>类型</dt>
               <dd className="m-0">{item.isVideo ? '视频' : '图片'}</dd>
               <dt style={{ color: 'var(--sph-subtle)' }}>尺寸</dt>
-              <dd className="m-0 sph-num-font">{size ? `${size[0]} × ${size[1]}` : '读取中…'}</dd>
+              <dd className="m-0 sph-num-font">
+                {size ? `${size[0]} × ${size[1]}` : mediaError ? '—' : '读取中…'}
+              </dd>
               <dt style={{ color: 'var(--sph-subtle)' }}>大小</dt>
               <dd className="m-0 sph-num-font">{formatFileSize(fileSize)}</dd>
               <dt style={{ color: 'var(--sph-subtle)' }}>修改时间</dt>
@@ -741,8 +820,9 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                 <button
                   type="button"
                   className="sph-btn text-xs !py-2 justify-center"
+                  disabled={deleting}
                   style={{ color: 'var(--sph-danger)' }}
-                  onClick={() => onPermanentDelete(item)}
+                  onClick={() => void runDeleteGuarded(onPermanentDelete, item)}
                 >
                   <Trash2 size={13} />
                   <span>彻底删除</span>
@@ -908,8 +988,9 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                     <button
                       type="button"
                       className="sph-btn !py-2 !px-2.5 text-xs justify-start col-span-2"
+                      disabled={deleting}
                       style={{ color: 'var(--sph-danger)' }}
-                      onClick={() => onTrash(item)}
+                      onClick={() => void runDeleteGuarded(onTrash, item)}
                     >
                       <Trash2 size={13} />
                       <span>移入回收站</span>

@@ -186,7 +186,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
 
   const dayDetailModal = detailDate ? (
     <div
-      className="sph-backdrop fixed inset-0 z-[990] flex items-center justify-center p-4"
+      className="sph-backdrop absolute inset-0 z-[990] flex items-center justify-center p-4"
       onClick={() => setDetailDate(null)}
       style={{ overscrollBehavior: 'contain' }}
     >
@@ -194,7 +194,7 @@ export const FullCalendarBoard: React.FC<FullCalendarBoardProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={`${detailDate} 当日详情`}
-        className="sph-modal w-full max-w-lg max-h-[86vh] overflow-y-auto p-6 flex flex-col gap-4"
+        className="sph-modal w-full max-w-lg max-h-[calc(100%-2rem)] overflow-y-auto p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
         style={{ overscrollBehavior: 'contain' }}
       >

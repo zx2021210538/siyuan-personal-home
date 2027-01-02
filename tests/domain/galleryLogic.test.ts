@@ -6,6 +6,7 @@ import {
   createDefaultGalleryMeta,
   distributeMasonryColumns,
   filterAndSortGalleryItems,
+  groupItemsByMonth,
   moveGalleryMetaKey,
   normalizeGalleryMeta,
   normalizeNoteAssetUrl,
@@ -252,6 +253,17 @@ describe('galleryLogic & exifParser', () => {
         view: 'masonry',
       }),
     ).toEqual([noteItem]);
+  });
+
+  it('groups timeline headers by updated date for new/old sort and EXIF taken date for shotNew/shotOld sort', () => {
+    const item = makeAlbumItem('old-shot-new-upload.jpg', '相册A', Date.UTC(2027, 0, 2));
+    const meta = createDefaultGalleryMeta();
+    meta.exif[item.key] = { taken: Date.UTC(2021, 4, 10) };
+
+    expect(groupItemsByMonth([item], meta, 'new')[0]?.label).toBe('2027年1月');
+    expect(groupItemsByMonth([item], meta, 'old')[0]?.label).toBe('2027年1月');
+    expect(groupItemsByMonth([item], meta, 'shotNew')[0]?.label).toBe('2021年5月');
+    expect(groupItemsByMonth([item], meta, 'shotOld')[0]?.label).toBe('2021年5月');
   });
 
   it('builds collision-safe batch rename plans', () => {

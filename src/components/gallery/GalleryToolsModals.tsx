@@ -41,14 +41,14 @@ const GlassModalFrame: React.FC<PortalWrapProps> = ({
 }) => {
   const node = (
     <div
-      className="sph-backdrop fixed inset-0 z-[1300] flex items-center justify-center p-4"
+      className="sph-backdrop absolute inset-0 z-[1300] flex items-center justify-center p-4"
       onClick={onClose}
       style={{ overscrollBehavior: 'contain' }}
     >
       <div
         role="dialog"
         aria-modal="true"
-        className={`sph-modal w-full ${maxWidthClass} max-h-[86vh] overflow-y-auto p-6 flex flex-col gap-5`}
+        className={`sph-modal w-full ${maxWidthClass} max-h-[calc(100%-2rem)] overflow-y-auto p-6 flex flex-col gap-5`}
         onClick={(e) => e.stopPropagation()}
         style={{ overscrollBehavior: 'contain' }}
       >
@@ -99,7 +99,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
   onExecute,
 }) => {
   const [template, setTemplate] = useState('照片-{n}');
-  const [startIndex, setStartIndex] = useState(1);
+  const [startIndexDraft, setStartIndexDraft] = useState('1');
   const [padDigits, setPadDigits] = useState(3);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -113,6 +113,11 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
       setSubmitting(false);
     }
   }, [open]);
+
+  const startIndex = useMemo(() => {
+    const n = Number.parseInt(startIndexDraft, 10);
+    return Number.isFinite(n) ? Math.max(0, Math.min(99999, n)) : 0;
+  }, [startIndexDraft]);
 
   const { plan, error: planError } = useMemo(
     () => buildBatchRenamePlan(items, template, startIndex, padDigits, unselectedNamesByAlbum),
@@ -199,8 +204,9 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
               min={0}
               max={99999}
               className="sph-input w-full sph-num-font"
-              value={startIndex}
-              onChange={(e) => setStartIndex(Math.max(0, Number(e.target.value) || 0))}
+              value={startIndexDraft}
+              onChange={(e) => setStartIndexDraft(e.target.value)}
+              onBlur={() => setStartIndexDraft(String(startIndex))}
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -285,7 +291,7 @@ export interface DuplicateScannerModalProps {
   portalContainer: HTMLElement | null;
   onClose: () => void;
   onSaveHashes: (hashes: Record<string, string>, fileSizes: Record<string, number>) => void;
-  onTrashItems: (items: GalleryMediaItem[]) => Promise<number>;
+  onTrashItems: (items: GalleryMediaItem[]) => Promise<string[]>;
 }
 
 export const DuplicateScannerModal: React.FC<DuplicateScannerModalProps> = ({
@@ -347,14 +353,20 @@ export const DuplicateScannerModal: React.FC<DuplicateScannerModalProps> = ({
     if (extras.length === 0) return;
     setBusy(true);
     try {
-      const removed = await onTrashItems(extras);
-      const removedSet = new Set(extras.map((e) => e.key));
-      setGroups((prev) =>
-        prev
-          .map((g) => ({ ...g, items: g.items.filter((it) => !removedSet.has(it.key)) }))
-          .filter((g) => g.items.length > 1),
+      const removedKeys = await onTrashItems(extras);
+      if (removedKeys.length > 0) {
+        const removedSet = new Set(removedKeys);
+        setGroups((prev) =>
+          prev
+            .map((g) => ({ ...g, items: g.items.filter((it) => !removedSet.has(it.key)) }))
+            .filter((g) => g.items.length > 1),
+        );
+      }
+      setStatusNote(
+        removedKeys.length === extras.length
+          ? `已将 ${removedKeys.length} 张重复图片移入回收站`
+          : `已移入回收站 ${removedKeys.length} / ${extras.length} 张（部分失败）`,
       );
-      setStatusNote(`已将 ${removed} 张重复图片移入回收站`);
     } finally {
       setBusy(false);
     }
@@ -363,8 +375,8 @@ export const DuplicateScannerModal: React.FC<DuplicateScannerModalProps> = ({
   const handleTrashOne = async (groupHash: string, item: GalleryMediaItem) => {
     setBusy(true);
     try {
-      const removed = await onTrashItems([item]);
-      if (removed > 0) {
+      const removedKeys = await onTrashItems([item]);
+      if (removedKeys.includes(item.key)) {
         setGroups((prev) =>
           prev
             .map((g) =>
@@ -375,6 +387,8 @@ export const DuplicateScannerModal: React.FC<DuplicateScannerModalProps> = ({
             .filter((g) => g.items.length > 1),
         );
         setStatusNote(`已将「${item.name}」移入回收站`);
+      } else {
+        setStatusNote(`未能将「${item.name}」移入回收站`);
       }
     } finally {
       setBusy(false);
@@ -437,7 +451,7 @@ export const DuplicateScannerModal: React.FC<DuplicateScannerModalProps> = ({
           </div>
 
           {statusNote && (
-            <div className="text-xs font-medium" style={{ color: '#10b981' }}>
+            <div className="text-xs font-medium" style={{ color: 'var(--sph-success)' }}>
               {statusNote}
             </div>
           )}
@@ -615,6 +629,9 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({
               {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
             </button>
           </div>
+          <span className="text-[11px]" style={{ color: 'var(--sph-subtle)' }}>
+            API Key 仅保存在本插件配置中，导出 JSON 备份时会自动剔除
+          </span>
         </div>
 
         <div className="flex flex-col gap-1.5">

@@ -231,6 +231,22 @@ describe('HomePage integration (Task 9 + multi-tab studio)', () => {
     });
     expect(confirmSpy).not.toHaveBeenCalled();
 
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-export');
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '导出 JSON 备份' }));
+      await waitFor(() => {
+        expect(screen.getByText(/为防误分享泄露，API Key已剔除/)).toBeInTheDocument();
+      });
+    } finally {
+      clickSpy.mockRestore();
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
+    }
+
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByText('个人主页设置')).toBeNull();
     confirmSpy.mockRestore();

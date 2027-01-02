@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUp,
   Clock,
   Eye,
   EyeOff,
@@ -97,9 +98,89 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
   const [localViewStyle, setLocalViewStyle] = useState<'list' | 'grid'>('list');
   const [localPrefs, setLocalPrefs] = useState<NoteCardDisplayPrefs>(DEFAULT_NOTE_CARD_PREFS);
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [feedScrolled, setFeedScrolled] = useState(false);
+  const [showBackTop, setShowBackTop] = useState(false);
   const [failedThumbIds, setFailedThumbIds] = useState<Set<string>>(() => new Set());
   const [failedIconIds, setFailedIconIds] = useState<Set<string>>(() => new Set());
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const feedRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const lastAutoLoadCountRef = useRef(-1);
+
+  useEffect(() => {
+    lastAutoLoadCountRef.current = -1;
+  }, [items.length, activeTab, notebookId, keyword]);
+
+  useEffect(() => {
+    if (feedRef.current) {
+      feedRef.current.scrollTop = 0;
+    }
+    setFeedScrolled(false);
+    setShowBackTop(false);
+  }, [activeTab, notebookId]);
+
+  const triggerAutoLoadMore = useCallback(() => {
+    if (!hasMore || loading) return;
+    if (lastAutoLoadCountRef.current === items.length) return;
+    lastAutoLoadCountRef.current = items.length;
+    onLoadMore();
+  }, [hasMore, loading, items.length, onLoadMore]);
+
+  useEffect(() => {
+    if (!navigatorMode || !hasMore || loading) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          triggerAutoLoadMore();
+        }
+      },
+      { root: null, rootMargin: '0px 0px 260px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [navigatorMode, hasMore, loading, items.length, triggerAutoLoadMore]);
+
+  useEffect(() => {
+    if (!navigatorMode) return;
+    const stageEl = feedRef.current?.closest?.('.sph-scroll-stage') as HTMLElement | null;
+    if (!stageEl) return;
+    const onStageScroll = () => {
+      const feedEl = feedRef.current;
+      const feedTop = feedEl?.scrollTop ?? 0;
+      setShowBackTop(feedTop > 280 || stageEl.scrollTop > 280);
+      if (stageEl.scrollHeight - stageEl.scrollTop - stageEl.clientHeight <= 260) {
+        triggerAutoLoadMore();
+      }
+    };
+    stageEl.addEventListener('scroll', onStageScroll, { passive: true });
+    return () => stageEl.removeEventListener('scroll', onStageScroll);
+  }, [navigatorMode, triggerAutoLoadMore]);
+
+  const scrollToTop = useCallback(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const behavior: ScrollBehavior = reduced ? 'auto' : 'smooth';
+    const feedEl = feedRef.current;
+    if (feedEl && feedEl.scrollTop > 0) {
+      if (typeof feedEl.scrollTo === 'function') {
+        feedEl.scrollTo({ top: 0, behavior });
+      } else {
+        feedEl.scrollTop = 0;
+      }
+    }
+    const stageEl = feedEl?.closest?.('.sph-scroll-stage') as HTMLElement | null;
+    if (stageEl && stageEl.scrollTop > 0) {
+      if (typeof stageEl.scrollTo === 'function') {
+        stageEl.scrollTo({ top: 0, behavior });
+      } else {
+        stageEl.scrollTop = 0;
+      }
+    }
+  }, []);
 
   const viewStyle = viewMode ?? localViewStyle;
   const setViewStyle = (next: 'list' | 'grid') => {
@@ -632,8 +713,8 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
         </aside>
 
         {/* Right Document Canvas */}
-        <div className="min-w-0 flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="sph-notes-stage">
+          <div className="sph-notes-header flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 max-w-sm">
               <Search
                 size={14}
@@ -826,30 +907,61 @@ export const RecentDocsCard: React.FC<RecentDocsCardProps> = ({
             </div>
           </div>
 
-          {loading && items.length === 0 ? (
-            <div className="sph-panel py-12 text-center text-xs" style={{ color: 'var(--sph-muted)' }}>
-              正在加载笔记预览…
-            </div>
-          ) : items.length === 0 ? (
-            <div className="sph-panel py-14 px-6 text-center text-[13px]" style={{ color: 'var(--sph-muted)' }}>
-              {activeTab === 'read'
-                ? '从现在开始，你打开浏览过的笔记会自动出现在这里。'
-                : '没有符合条件的笔记。'}
-            </div>
-          ) : (
-            renderDocsCollection()
-          )}
+          <div className="sph-feed-shell" data-scrolled={feedScrolled ? 'true' : 'false'}>
+            <div
+              ref={feedRef}
+              className="sph-notes-feed"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                const nextScrolled = el.scrollTop > 4;
+                setFeedScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+                const nextTop = el.scrollTop > 280;
+                setShowBackTop((prev) => (prev === nextTop ? prev : nextTop));
+                if (el.scrollHeight - el.scrollTop - el.clientHeight <= 260) {
+                  triggerAutoLoadMore();
+                }
+              }}
+            >
+              {loading && items.length === 0 ? (
+                <div className="sph-panel py-12 text-center text-xs" style={{ color: 'var(--sph-muted)' }}>
+                  正在加载笔记预览…
+                </div>
+              ) : items.length === 0 ? (
+                <div className="sph-panel py-14 px-6 text-center text-[13px]" style={{ color: 'var(--sph-muted)' }}>
+                  {activeTab === 'read'
+                    ? '从现在开始，你打开浏览过的笔记会自动出现在这里。'
+                    : '没有符合条件的笔记。'}
+                </div>
+              ) : (
+                renderDocsCollection()
+              )}
 
-          {hasMore && (
+              {hasMore ? (
+                <div ref={loadMoreSentinelRef} className="sph-feed-sentinel">
+                  {loading ? '正在加载更多笔记…' : ''}
+                </div>
+              ) : (
+                items.length > 0 && (
+                  <div className="sph-feed-end">已显示全部 {items.length} 篇</div>
+                )
+              )}
+            </div>
+            <div className="sph-feed-edge-blur" aria-hidden="true">
+              <span className="sph-feed-edge-blur-soft" />
+              <span className="sph-feed-edge-blur-strong" />
+            </div>
             <button
               type="button"
-              className="sph-btn w-full py-2.5 text-xs"
-              disabled={loading}
-              onClick={onLoadMore}
+              className="sph-back-top-btn"
+              aria-label="回到顶部"
+              title="回到顶部"
+              data-visible={showBackTop ? 'true' : 'false'}
+              tabIndex={showBackTop ? 0 : -1}
+              onClick={scrollToTop}
             >
-              {loading ? '正在加载…' : '加载更多'}
+              <ArrowUp size={16} strokeWidth={2} />
             </button>
-          )}
+          </div>
         </div>
       </section>
     );

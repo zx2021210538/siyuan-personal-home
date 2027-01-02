@@ -60,7 +60,7 @@ export const DocPickerModal: React.FC<DocPickerModalProps> = ({
 
   return (
     <div
-      className="sph-backdrop fixed inset-0 z-[1100] flex items-center justify-center p-4"
+      className="sph-backdrop absolute inset-0 z-[1100] flex items-center justify-center p-4"
       onClick={onClose}
       style={{ overscrollBehavior: 'contain' }}
     >
@@ -69,7 +69,7 @@ export const DocPickerModal: React.FC<DocPickerModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="sph-modal w-full max-w-md p-5 flex flex-col gap-3.5"
+        className="sph-modal w-full max-w-md max-h-[calc(100%-2rem)] overflow-y-auto p-5 flex flex-col gap-3.5"
         onClick={(e) => e.stopPropagation()}
         style={{ overscrollBehavior: 'contain' }}
       >
